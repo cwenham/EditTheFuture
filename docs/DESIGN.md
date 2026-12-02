@@ -749,8 +749,11 @@ The device that has a capability is the **lender**; the one that uses it is the 
 
 **Tests** run pairing and lending over a pair of in-memory channels (`MemoryChannel`), including someone in the middle, a borrower that changes its key, revoking, time limits and a lender going away, and once over TLS-PSK on loopback (`RemoteListener(loopbackOnly: true)`). None touches the network beyond this machine.
 
+**The Mac's side** (`feature/mac-borrowing`): `PairedDevices` in the app keeps the pairings and finds lenders with Bonjour (`LenderDirectory`) once there are any, so the Local Network prompt waits until the person pairs. `RemoteBorrower` keeps a connection to each lender, opened when first needed and again after it drops, and is the store's `EventReader`. The reader is defined in `FutureCommands` with `EventContext` and `ParsedEvent`, so `FutureKit` asks for a reading without knowing who gives it. Text the command bar doesn't understand goes to the reader, and the store keeps the answer as a `PlainReading` until the person adds it (`addPlainReading`, which goes through `addEvent`, the same checks as Shortcuts and the etf tool) or lets it go (UI.md 4.1, 7).
+
+**Trying it without an iPhone:** `swift run etf-remote lend` is a stand-in lender on the same Mac, under its own Keychain service so its pairings stay apart from the app's. It pairs with any Mac that asks, showing the code in the terminal and asking y/n, and reads by rule: an amount, in or out, how often ("payday" as monthly), and from when. `etf-remote list` and `forget` show and clear its pairings.
+
 **Not done yet:**
-- The Mac's side in the app: pairing and what's lent in Settings, and falling back to a paired lender for plain-language events, with the preview.
 - The iPhone app, which lends and is a full editor.
 - Remote models: a slot whose model runs on another device, with the same messages as plug-ins (`describe`, `start`, batched steps, state). The connection, pairing and permissions above are what it will use.
 
@@ -1444,7 +1447,7 @@ Sources left out: Stooq now checks for a browser before its downloads; CMU Delph
 | Scripts | Lua and Python models (6.4). Done in October 2026, between M1 and M2. |
 | M2 | CoreMIDI adapter and hardware prototype profile; App Intents (Shortcuts, Spotlight, Siri); the command-line tool. App Intents and the `etf` tool are done (10.3, 10.4), the tool through a local socket rather than XPC. The CoreMIDI adapter waits for the hardware. |
 | M3 | Drag the future UI; readings import; drift alerts. All done in November 2026, with feeds, direct-insertion assimilation, Refit, Predict with and the automatic pick (15.8, 4.6, 8.4, 8.2, 14, 8.1). Sketching a whole curve (8.1) is left for M5, with Apple Pencil. |
-| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is begun (7): on the local network only, with Bonjour, pairing checked by a six-digit code, keys in the Keychain, TLS-PSK and capabilities lent one by one. Next: the Mac's pairing and borrowing in the app, then the iPhone app as a full editor that also lends an Intel Mac its language model, then remote models. |
+| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is begun (7): on the local network only, with Bonjour, pairing checked by a six-digit code, keys in the Keychain, TLS-PSK and capabilities lent one by one. The Mac pairs in Settings and sends plain language it can't read to a paired device, with a preview. Next: the iPhone app as a full editor that also lends an Intel Mac its language model, then remote models. |
 | M5 | iPad with Apple Pencil curve sketching; widgets and Control Center controls; CloudKit sync |
 | Later | Ensembles and fan charts; FMU import; ExtensionKit plug-ins on Mac; custom Bluetooth LE service |
 
@@ -1509,6 +1512,7 @@ Sources/
   FutureUI/          the views: panel, Canvas plots, side pane (Event, Slot and Formula tabs), model picker, formula editor, feed setup, scenario menu and form, the backdrops' drawings (Backdrops/), snapshot exporter, scroll mapping
   EditTheFutureMac/  the menu bar app: floating panel, hot-keys, menu bar item, etf:// links, the command router and the socket server, App Intents, drift notifications
   etf-bench/         performance benchmarks (swift run -c release etf-bench)
+  etf-remote/        a stand-in lender for trying paired devices without an iPhone (7)
   etf-script/        runs a script model or plug-in (.lua, .py, .wasm, or .wat text) without the app and prints CSV
   etf/               the command-line tool inside the app: sends one request and prints the reply (10.3)
   etf-feed/          fetches a feed without the app and prints CSV

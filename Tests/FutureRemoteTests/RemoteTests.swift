@@ -329,3 +329,75 @@ struct LoopbackTests {
         }
     }
 }
+
+@Suite("Borrowing")
+struct BorrowingTests {
+    /// A borrower whose connector opens an in-memory session with a lender serving `stores.lender`.
+    func borrower(_ stores: (borrower: MemoryPairingStore, lender: MemoryPairingStore, key: SymmetricKey),
+                  offers: Set<Capability> = [.parseEvent], opened: Counter = Counter()) -> RemoteBorrower {
+        RemoteBorrower(store: stores.borrower) { lender in
+            opened.add()
+            let (a, b) = MemoryChannel.pair()
+            let serving = testLender(store: stores.lender, offers: offers)
+            Task { await serving.serve(b) }
+            return try await RemoteConnection.open(a, as: mac, to: lender, key: stores.key)
+        }
+    }
+
+    @Test("Reads through a paired lender, says who read it, and keeps the connection")
+    func reads() async throws {
+        let opened = Counter()
+        let borrower = borrower(pairedStores(), opened: opened)
+        let first = try await borrower.read("deposit 500", context: context)
+        #expect(first.event == .money(500, slot: "Savings"))
+        #expect(first.readBy == phone.name)
+        _ = try await borrower.read("deposit 20", context: context)
+        #expect(opened.count == 1)
+        // The lender's own reason comes back, rather than trying another.
+        await #expect(throws: RemoteError.refused("I couldn't read “hello”.")) { try await borrower.read("hello", context: context) }
+    }
+
+    @Test("With no lender, or none that lends it, says what to do")
+    func nobody() async throws {
+        let empty = RemoteBorrower(store: MemoryPairingStore(identity: mac)) { _ in throw RemoteError.closed }
+        do {
+            _ = try await empty.read("deposit 1", context: context)
+            Issue.record("should fail")
+        } catch {
+            #expect(String(describing: error).contains("Pair an iPhone in Settings"))
+        }
+
+        let notLent = borrower(pairedStores(lends: []))
+        do {
+            _ = try await notLent.read("deposit 1", context: context)
+            Issue.record("should fail")
+        } catch {
+            #expect(String(describing: error).contains("doesn't lend reading events"))
+        }
+
+        let away = RemoteBorrower(store: pairedStores().borrower) { _ in throw RemoteError.refused("It isn't on this network now.") }
+        do {
+            _ = try await away.read("deposit 1", context: context)
+            Issue.record("should fail")
+        } catch {
+            #expect(String(describing: error) == "\(phone.name): It isn't on this network now.")
+        }
+    }
+
+    @Test("Disconnecting opens a new connection next time")
+    func reconnects() async throws {
+        let opened = Counter()
+        let borrower = borrower(pairedStores(), opened: opened)
+        _ = try await borrower.read("deposit 1", context: context)
+        await borrower.disconnect(phone.id)
+        _ = try await borrower.read("deposit 2", context: context)
+        #expect(opened.count == 2)
+    }
+}
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func add() { lock.withLock { value += 1 } }
+    var count: Int { lock.withLock { value } }
+}

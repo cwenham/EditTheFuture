@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import FutureCommands
 
 /// Lends capabilities to paired borrowers (docs/DESIGN.md, 7): answers each connection, checks who
 /// it is, and runs only the calls this device lends that borrower.

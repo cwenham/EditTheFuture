@@ -39,6 +39,14 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <!-- Paired devices on the local network (docs/DESIGN.md, 7). Asked for only once a device is being paired. -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Edit The Future finds and talks to the iPhone you pair with it, to read events typed in plain language.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_etf-lend._tcp</string>
+        <string>_etf-pair._tcp</string>
+    </array>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

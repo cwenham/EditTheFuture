@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import Observation
+import FutureCommands
 import FutureDocument
 import FutureEngine
 import FutureFeeds
@@ -228,6 +229,12 @@ public final class ScenarioStore {
     /// beneath can be read through it (docs/UI.md, 2.1).
     package var blursBehind = true
     public var commandText = ""
+    /// Reads typed text the command bar doesn't understand as an event, through a paired device
+    /// (docs/DESIGN.md, 7). nil when nothing can.
+    @ObservationIgnored public var eventReader: (any EventReader)?
+    /// A reading of typed text: being asked for, ready to add, or why it can't be (docs/UI.md, 4).
+    package internal(set) var plainReading: PlainReading?
+    @ObservationIgnored var plainReadingTask: Task<Void, Never>?
 
     /// Which tab the side pane shows.
     public var sidePane = SidePaneTab.event
@@ -1447,6 +1454,8 @@ public final class ScenarioStore {
             let handledHere = try perform(action)
             commandText = ""
             return handledHere ? nil : action
+        } catch CommandBarError.notUnderstood(_) where eventReader != nil {
+            readPlainLanguage(commandText)
         } catch let error as CommandBarError {
             say(error.description, isError: true)
         } catch {

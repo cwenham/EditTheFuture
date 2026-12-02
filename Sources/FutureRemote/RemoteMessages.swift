@@ -37,42 +37,6 @@ public struct DeviceIdentity: Codable, Sendable, Hashable {
 
 // MARK: Lending
 
-/// What the borrower sends with text to read: the scenario's slots as the person sees them, so the
-/// lender's model can name a slot, its events and its parameters (docs/UI.md: name things as shown).
-public struct EventContext: Codable, Sendable, Hashable {
-    public struct Slot: Codable, Sendable, Hashable {
-        /// The name formulas use, "IndexFund", and the one the chip shows, "Index fund".
-        public var name: String
-        public var title: String
-        /// Kinds of event it handles, such as "deposit".
-        public var eventKinds: [String]
-        /// Parameter names, which `set` events change.
-        public var parameters: [String]
-        /// "GBP", or nil when it isn't money.
-        public var currency: String?
-
-        public init(name: String, title: String, eventKinds: [String] = [], parameters: [String] = [], currency: String? = nil) {
-            self.name = name
-            self.title = title
-            self.eventKinds = eventKinds
-            self.parameters = parameters
-            self.currency = currency
-        }
-    }
-
-    public var slots: [Slot]
-    /// The slot in focus, which text that names none is about.
-    public var focused: String?
-    /// "Today", so "next June" means something.
-    public var today: Date
-
-    public init(slots: [Slot], focused: String? = nil, today: Date) {
-        self.slots = slots
-        self.focused = focused
-        self.today = today
-    }
-}
-
 public struct ParseEventRequest: Codable, Sendable, Hashable {
     public var text: String
     public var context: EventContext
@@ -80,19 +44,6 @@ public struct ParseEventRequest: Codable, Sendable, Hashable {
     public init(text: String, context: EventContext) {
         self.text = text
         self.context = context
-    }
-}
-
-/// The lender's reading of the text: an event for the borrower to preview. Nothing changes until
-/// the person confirms it there.
-public struct ParsedEvent: Codable, Sendable, Hashable {
-    public var event: EventRequest
-    /// A sentence on how it read the text, for the preview.
-    public var explanation: String?
-
-    public init(event: EventRequest, explanation: String? = nil) {
-        self.event = event
-        self.explanation = explanation
     }
 }
 

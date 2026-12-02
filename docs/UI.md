@@ -148,6 +148,8 @@ Clicking a lane's name focuses that slot. ⌘- or ⇧-clicking a lane's name or 
 
 **Footer:** the command bar (⌘K), which takes commands, events and questions, plus a status line ("Computed through Dec 2040 · 5 of 8 slots · 1 link").
 
+**Events in plain language** (DESIGN.md 7): with a paired device in Settings › Paired Devices, text the command bar doesn't understand, such as "extra $500 every payday from March", goes to that device to read. A card above the footer, over the bottom of the graph so the graph keeps its size, says it's asking, then shows what would be added in the app's own words ("+$500 every month from Mar 2027 to Savings"), who read it and how ("Read by Ann's iPhone: “payday” as monthly"), with Cancel and Add. Nothing changes until Add, or Return again in the command bar; Esc or changing the text lets it go. A reading for a slot that isn't there, or an event the slot doesn't take, says why, as the etf tool would, and can't be added. A reading with no date is for the cursor, as the command bar's own events are. Commands the bar knows never leave the Mac, and with no paired device it says what it understands, as before.
+
 ## 4. Input
 
 ### 4.1 Inside the panel
@@ -517,7 +519,7 @@ Other slots can be drawn over the focused graph, each in its own color, to compa
 
 ## 7. Settings
 
-A window with groups of settings in a list on the left and the chosen group's settings on the right, as in the Mac's System Settings. It opens from the menu bar item's Settings…, ⌘, while the panel is in front, or the link `etf://settings` (`?page=` `general`, `appearance`, `mouse`, `shortcuts`, `notifications`, `feeds` or `privacy` opens a group). It floats with the panel so it isn't hidden behind it, and remembers the group shown last. It's drawn in the Mac's own look, not the panel's, and stays the same size whatever text size is chosen. Every setting takes effect at once and is remembered.
+A window with groups of settings in a list on the left and the chosen group's settings on the right, as in the Mac's System Settings. It opens from the menu bar item's Settings…, ⌘, while the panel is in front, or the link `etf://settings` (`?page=` `general`, `appearance`, `mouse`, `shortcuts`, `notifications`, `feeds`, `devices` or `privacy` opens a group). It floats with the panel so it isn't hidden behind it, and remembers the group shown last. It's drawn in the Mac's own look, not the panel's, and stays the same size whatever text size is chosen. Every setting takes effect at once and is remembered.
 
 **General**
 - **Open Edit The Future when you log in**, through the Mac's Login Items. When the Mac wants it approved there, a button opens Login Items.
@@ -549,6 +551,13 @@ A window with groups of settings in a list on the left and the chosen group's se
 - **Live exchange rates:** how often they're checked, from every 10 minutes to once a day, with what Open Exchange Rates' plans allow: its free plan's 1,000 requests a month covers checking every hour. A new choice applies from the last check.
 - Where each feed's own Check for new is, and Refresh Data Feeds.
 
+**Paired Devices** (DESIGN.md 7)
+- What pairing is for: an Intel Mac can't run Apple's language model, so a paired iPhone 15 Pro or later reads events typed in plain language (4.1).
+- **Paired devices:** each with its name, a dot for whether it's on this network now, when it was paired, and Unpair…, which asks first and says the Mac forgets its key.
+- **Pair a device:** Pair a Device… looks for devices on the network that are ready to pair, with a line on how to make the iPhone ready, and lists them with Pair. Pairing asks for the six-digit code the other device shows ("If the codes differ, choose Cancel"), then says it's paired and how to try it, or why it failed, with Try Again. The box is sized for its tallest step, so the window doesn't move between them.
+- Nothing touches the network until a device is paired or being paired, so the Mac's Local Network prompt waits until then.
+- Without an iPhone, `swift run etf-remote lend` is a stand-in lender on the same Mac, which reads by simple rules (DESIGN.md 7).
+
 **Privacy and Security**
 - **Ask before running their scripts and fetching their data feeds**, for scenarios from elsewhere, on to start with. A scenario counts as from elsewhere when the Mac marks its folder or `scenario.md` as downloaded: from a browser, Mail, Messages or AirDrop. Scenarios made on this Mac never are.
 - Such a scenario opens with its script slots paused ("This scenario came from elsewhere, so its scripts wait until you allow them"), not even loaded, and its feeds not fetched. Formulas and modules run as usual. A banner under the panel's header says what's waiting and why, with Not Now and Allow. Not Now puts the banner away and leaves them waiting; the scenario menu then has Allow Scripts and Feeds. Allowing runs them and remembers the scenario by its folder, which a rename carries along.
@@ -558,7 +567,7 @@ Groups still to come: Controllers and devices, and Plug-ins.
 
 **Controllers and devices** shows:
 - each connected controller, with its profile, mapping table, encoder format, a LED-colors toggle and Learn controls
-- paired devices, each with a toggle per capability: natural-language events, Health readings, use as a controller
+- once there's more than one thing to borrow, a toggle per capability for each paired device: natural-language events, Health readings, use as a controller (today a Mac borrows only plain-language reading)
 
 ## 8. iPad
 

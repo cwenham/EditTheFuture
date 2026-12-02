@@ -498,7 +498,22 @@ struct PanelFooter: View {
                     .textFieldStyle(.plain)
                     .futureFont(13)
                     .focused(commandFocused)
-                    .onSubmit { store.runCommandFromPanel() }
+                    .onSubmit {
+                        // Return again adds what a paired device read the same text as.
+                        if let reading = store.plainReading, reading.canAdd,
+                           reading.text == store.commandText.trimmingCharacters(in: .whitespacesAndNewlines) {
+                            store.addPlainReading()
+                        } else {
+                            store.runCommandFromPanel()
+                        }
+                    }
+                    .onExitCommand { store.dismissPlainReading() }
+                    .onChange(of: store.commandText) {
+                        if let reading = store.plainReading,
+                           reading.text != store.commandText.trimmingCharacters(in: .whitespacesAndNewlines) {
+                            store.dismissPlainReading()
+                        }
+                    }
                     .accessibilityLabel("Command")
                 if let key = keys.commandBar {
                 Text(key)
@@ -523,5 +538,16 @@ struct PanelFooter: View {
         .padding(.horizontal, 20)
         .scaledFrame(height: 52)
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        // Above the footer, over the bottom of the graph, so the graph keeps its size.
+        .overlay(alignment: .topLeading) {
+            if let reading = store.plainReading {
+                PlainReadingView(reading: reading, add: { store.addPlainReading() }, dismiss: { store.dismissPlainReading() })
+                    .frame(maxWidth: 640, alignment: .leading)
+                    // Its whole height, not the footer's, so it's placed by the height it's drawn at.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
+                    .alignmentGuide(.top) { $0[.bottom] + 6 }
+            }
+        }
     }
 }

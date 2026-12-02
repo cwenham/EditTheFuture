@@ -38,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Which scenarios from elsewhere may run their scripts and fetch their feeds.
     private let trust = ScenarioTrust()
     private let loginItem = LoginItem()
+    /// Devices this Mac borrows from, such as an iPhone that reads plain language (docs/DESIGN.md, 7).
+    private let pairedDevices = PairedDevices()
     private lazy var settingsWindow = SettingsWindow { [unowned self] in
         [
             SettingsPage(id: "general", title: "General", symbol: "gearshape") {
@@ -51,6 +53,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             },
             SettingsPage(id: "feeds", title: "Data Feeds", symbol: "antenna.radiowaves.left.and.right") {
                 FeedSettingsPane(settings: self.settings, rescheduleRates: { [weak self] in self?.document?.rates.rescheduleLive() })
+            },
+            SettingsPage(id: "devices", title: "Paired Devices", symbol: "iphone.radiowaves.left.and.right") {
+                PairedDevicesSettingsPane(devices: self.pairedDevices)
             },
             SettingsPage(id: "privacy", title: "Privacy and Security", symbol: "hand.raised") {
                 PrivacySettingsPane(trust: self.trust)
@@ -78,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         makeStatusItem()
         registerHotKeys()
         startCommandServer()
+        pairedDevices.readerChanged = { [weak self] reader in self?.store?.eventReader = reader }
+        pairedDevices.start()
         hasLaunched = true
         Task { await openFirstScenario() }
     }
@@ -194,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             await old.close()
         }
         document = opened
+        opened.store.eventReader = pairedDevices.reader
         let panel = PanelController(store: opened.store, appearance: appearance, wheel: wheel, shortcuts: shortcuts, scenarios: scenarioMenuActions())
         panel.onShowSettings = { [weak self] in self?.showSettings() }
         self.panel = panel
