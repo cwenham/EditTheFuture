@@ -33,6 +33,7 @@ let package = Package(
         .library(name: "FutureFeeds", targets: ["FutureFeeds"]),
         .library(name: "FutureSimulation", targets: ["FutureSimulation"]),
         .library(name: "FutureVisuals", targets: ["FutureVisuals"]),
+        .library(name: "FutureRemote", targets: ["FutureRemote"]),
         .library(name: "FutureKit", targets: ["FutureKit"]),
         .library(name: "FutureFiles", targets: ["FutureFiles"]),
         .library(name: "FutureUI", targets: ["FutureUI"]),
@@ -57,6 +58,8 @@ let package = Package(
         .target(name: "FutureDocument", dependencies: ["FutureEngine"], linkerSettings: [.linkedLibrary("sqlite3")]),
         // Readings fetched from public sources, and the sign-ins they need (docs/DESIGN.md, 15.5).
         .target(name: "FutureFeeds", dependencies: ["FutureEngine", "FutureDocument"]),
+        // Paired devices lending each other capabilities over the local network (docs/DESIGN.md, 7).
+        .target(name: "FutureRemote", dependencies: ["FutureCommands"]),
         // What simulations written in Swift are built against (docs/DESIGN.md, 6.5). It, and each module,
         // sees only the engine: no UI, files or network. The app hands modules the data they need.
         .target(name: "FutureSimulation", dependencies: ["FutureEngine"]),
@@ -102,6 +105,7 @@ let package = Package(
         .testTarget(name: "FutureScriptTests", dependencies: ["FutureScript", "FutureEngine", .product(name: "WAT", package: "WasmKit"),
                                                               .product(name: "WasmKit", package: "WasmKit")]),
         .testTarget(name: "FutureCommandsTests", dependencies: ["FutureCommands"]),
+        .testTarget(name: "FutureRemoteTests", dependencies: ["FutureRemote", "FutureCommands"]),
         .testTarget(name: "FutureDocumentTests", dependencies: ["FutureDocument", "FutureEngine", "FutureFormula"],
                     linkerSettings: [.linkedLibrary("sqlite3")]),
         .testTarget(name: "FutureFeedsTests", dependencies: ["FutureFeeds", "FutureDocument", "FutureEngine"]),

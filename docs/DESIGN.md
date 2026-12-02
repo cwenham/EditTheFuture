@@ -729,13 +729,30 @@ Some capabilities exist only on some devices. Apple's on-device language model (
 
 So borrowing mostly runs from the phone to the Mac: an Intel Mac running Edit The Future borrows a paired iPhone 15 Pro or later to read events typed in plain language. The iPhone app is also a full editor of scenarios in its own right (M4).
 
-Paired devices can lend capabilities to each other over the same message protocol as remote models:
+The device that has a capability is the **lender**; the one that uses it is the **borrower**. The borrower connects to the lender. The protocol is in `FutureRemote` (begun December 2026, M4), which depends only on `FutureCommands` and Apple's frameworks (CryptoKit, Network, Security). It works on the local network only.
 
-1. **Discovery**: Bonjour on the local network. Requires the Local Network permission prompt on iOS (`NSLocalNetworkUsageDescription` and `NSBonjourServices`).
-2. **Pairing**: a one-time code shown on one device and typed on the other. A key derived from it secures the connection with TLS-PSK (supported by Network.framework). Each device stores the other's identity, and pairings can be revoked.
-3. **Capabilities are advertised and requested individually**, for example `nl.parseEvent`, `nl.parseFormula`, `readings.health`. Each one has its own permission.
-4. **Natural-language example**: the Mac sends "extra $500 every payday from March" along with the scenario's slot names, variables and parameters. The iPhone runs a `LanguageModelSession` with guided generation into an `EventDraft` type, then returns structured JSON. The Mac shows a preview and nothing changes until the user confirms.
-5. **Constraint**: iOS suspends apps soon after they leave the screen, so the phone app has to be open to serve requests. A phone on a charger in StandBy works well. The Mac shows whether the lender is reachable.
+1. **Discovery**: Bonjour. A lender advertises `_etf-lend._tcp` while it lends, and `_etf-pair._tcp` only while the person has asked it to pair. `RemoteBrowser` finds either. iOS needs the Local Network prompt (`NSLocalNetworkUsageDescription`, and both services in `NSBonjourServices`).
+2. **Pairing** (`Pairing`), over plain TCP on the pairing service, like Bluetooth's numeric comparison:
+   1. The borrower sends its identity and a commitment: the hash of a one-time Curve25519 public key and a nonce.
+   2. The lender answers with its identity, its own one-time public key and nonce.
+   3. The borrower reveals its key and nonce; the lender checks them against the commitment.
+   4. Both work out a six-digit code from the hash of everything sent. The lender shows it and asks whether to allow the borrower; the person types it on the borrower.
+   5. HKDF gives the pairing key and a confirmation key from the key exchange. Each side proves it has the same key with an HMAC, and both keep the pairing key.
+
+   Someone listening learns nothing: the key comes from the key exchange, not the code. Someone in the middle has to make both devices show the same code, and the commitment stops them choosing a key that does, so they have one chance in a million, and a failed try shows. (An earlier plan used the code itself to agree a key; a recording of that could be cracked offline in seconds, so it was dropped.)
+3. **Keeping pairings**: `KeychainPairingStore` keeps each pairing as a generic password (service `com.editthefuture.pairing`): the 256-bit key as the secret, the other device and what's lent to it as the item's attributes, on this device only (`AfterFirstUnlockThisDeviceOnly`, never iCloud). It also keeps this device's own identity, a UUID and a name. Revoking removes the item, and the other device can't connect again without pairing. Tests use `MemoryPairingStore`.
+4. **Connecting**: TLS 1.2 with a pre-shared key (`TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256`, through Network.framework), the key being the pairing's and its identity the borrower's UUID, so the lender finds the right key for each borrower. ECDHE gives each connection its own keys. Inside TLS, the borrower says hello, the lender sends a nonce, and the borrower answers with an HMAC of it and both devices' identities under the pairing key, before the lender says what it lends (`RemoteConnection.open`, `RemoteLender.serve`).
+5. **Messages**: each is a 4-byte length, then JSON through `Wire` (so infinite and NaN numbers survive), at most 1 MB. Calls carry an id, so several can wait at once; each has a time limit (60 seconds by default, since a language model can be slow), and a lender that goes away fails the calls waiting on it.
+6. **Capabilities are lent one by one**, each to each borrower: `nl.parseEvent` now; later `nl.parseFormula`, `readings.health` and others. A borrower gets what the lender offers and has granted it. The lender checks again on every call, so ungranting or revoking takes effect at once.
+7. **Natural-language example** (`ParseEventRequest`): the Mac sends "extra $500 every payday from March" with an `EventContext` (today's date, the focused slot, and each slot's name, title, currency, parameters and the events it takes). The lender runs a `LanguageModelSession` with guided generation and returns a `ParsedEvent`: an `EventRequest` (the same type the command vocabulary uses, 10.1) and a sentence on how it read the text. The Mac shows a preview and nothing changes until the person confirms.
+8. **Constraint**: iOS suspends apps soon after they leave the screen, so the phone app has to be open to lend. A phone on a charger in StandBy works well. The Mac shows whether the lender is reachable.
+
+**Tests** run pairing and lending over a pair of in-memory channels (`MemoryChannel`), including someone in the middle, a borrower that changes its key, revoking, time limits and a lender going away, and once over TLS-PSK on loopback (`RemoteListener(loopbackOnly: true)`). None touches the network beyond this machine.
+
+**Not done yet:**
+- The Mac's side in the app: pairing and what's lent in Settings, and falling back to a paired lender for plain-language events, with the preview.
+- The iPhone app, which lends and is a full editor.
+- Remote models: a slot whose model runs on another device, with the same messages as plug-ins (`describe`, `start`, batched steps, state). The connection, pairing and permissions above are what it will use.
 
 Providers for natural-language features, in order of preference: on-device Foundation Models (Apple silicon Mac, iPhone, iPad), a borrowed paired device, a local model, then an opt-in cloud API.
 
@@ -1111,8 +1128,8 @@ The goal is to open the app up in every reasonable and secure way. The rules:
 
    Any web page can open an `etf://` link, so links can navigate but can't edit data or overwrite the clipboard without confirmation. Plug-ins can never be installed from a URL.
 2. **The etf tool:** the app listens on a private Unix socket (10.3): the file is readable and writable only by the user, in a folder only the user can open. Before reading anything, it checks the caller's code signature against its audit token from the kernel (`CallerCheck`): code signed by the app's team, or, in an ad-hoc build without a team, only the exact `etf` inside this app, by its code hash. Requests that are too large, unreadable or out of range are answered with why and never run. A caller that hangs up gets nothing. Without the tool in the bundle (as with `swift run`), the app doesn't listen.
-3. **Network:** nothing listens. The app connects out only to paired devices and to the sources of a scenario's feeds (15.8).
-   - Paired devices: explicit pairing, TLS-PSK, permissions per capability, revocable. No anonymous HTTP server.
+3. **Network:** the Mac app listens for nothing. It connects out only to paired devices and to the sources of a scenario's feeds (15.8). A device that lends (7) listens on the local network while it lends.
+   - Paired devices: explicit pairing checked by a code on both screens, TLS-PSK with a key kept in the Keychain on that device only, a proof of the key on every connection, permissions per capability checked on every call, revocable. Pairing listens only while the person has asked it to. No anonymous HTTP server.
    - Feeds fetch data (CSV and JSON), never code. Answers are capped at 64 MB, and requests have time limits. Cookies and caches aren't kept.
    - **Sign-ins** for feeds (API keys, tokens, usernames and passwords) are kept in the Keychain, never in `scenario.md`, which names a sign-in only by its name. Each sign-in is tied to the hosts it was saved for, and is sent only to them, only over HTTPS, and never through a redirect to another host. So a scenario from someone else can't send your key anywhere else, even by naming it (`credential: fred` on a feed at their own address).
 4. **Plug-ins** are sandboxed: WebAssembly plug-ins import nothing but a log, so they get no files, clock or network; their memory is capped, and fuel stops endless loops (6.6). Native plug-ins will run in a separate sandboxed process. Data reaches a plug-in only through connections the user created.
@@ -1427,7 +1444,7 @@ Sources left out: Stooq now checks for a browser before its downloads; CMU Delph
 | Scripts | Lua and Python models (6.4). Done in October 2026, between M1 and M2. |
 | M2 | CoreMIDI adapter and hardware prototype profile; App Intents (Shortcuts, Spotlight, Siri); the command-line tool. App Intents and the `etf` tool are done (10.3, 10.4), the tool through a local socket rather than XPC. The CoreMIDI adapter waits for the hardware. |
 | M3 | Drag the future UI; readings import; drift alerts. All done in November 2026, with feeds, direct-insertion assimilation, Refit, Predict with and the automatic pick (15.8, 4.6, 8.4, 8.2, 14, 8.1). Sketching a whole curve (8.1) is left for M5, with Apple Pencil. |
-| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is next, on the local network only (Bonjour, pairing with a one-time code that exchanges a long key kept in the Keychain, TLS-PSK), then the iPhone app as a full editor that also lends an Intel Mac its language model (7). |
+| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is begun (7): on the local network only, with Bonjour, pairing checked by a six-digit code, keys in the Keychain, TLS-PSK and capabilities lent one by one. Next: the Mac's pairing and borrowing in the app, then the iPhone app as a full editor that also lends an Intel Mac its language model, then remote models. |
 | M5 | iPad with Apple Pencil curve sketching; widgets and Control Center controls; CloudKit sync |
 | Later | Ensembles and fan charts; FMU import; ExtensionKit plug-ins on Mac; custom Bluetooth LE service |
 
@@ -1486,6 +1503,7 @@ Sources/
   FutureCommands/    Command vocabulary, questions and replies, DeviceFeedback, etf:// URL scheme, the etf tool's arguments and printing, the local socket and its caller check, MIDI decoding, profile and feedback
   FutureDocument/    saved scenarios (15): scenario.md's reader and writer, numbers and dates, readings from CSV and SQLite, feeds' lines and copies, cache files, the scenario folder
   FutureFeeds/       feeds (15.8): sources (Providers/), ready-made feeds (FeedCatalog), sign-ins and the Keychain, fetching; tables of readings to import (ImportTable)
+  FutureRemote/      paired devices (7): pairing, the Keychain store, TLS-PSK over Bonjour, lending capabilities
   FutureKit/         a scenario to run, edit and read, with no UI (2.1): ScenarioStore, ScenarioEngine (background actor), ScenarioConfiguration, model library, slot, event, feed and formula editing, Predict, Refit, Drag the future, drift alerts, command bar parsing, snapshots' data, answers and edits for the etf tool and Shortcuts (OutsideRequests), the value types views draw (PanelState.swift)
   FutureFiles/       scenarios as .etf folders: ScenarioDocument (saving, reloading, the cache), the Scenarios folder and its scenario menu, FeedCenter and RateCenter
   FutureUI/          the views: panel, Canvas plots, side pane (Event, Slot and Formula tabs), model picker, formula editor, feed setup, scenario menu and form, the backdrops' drawings (Backdrops/), snapshot exporter, scroll mapping
