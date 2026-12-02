@@ -319,13 +319,13 @@ Built in November 2026 (DESIGN.md, 8.2).
 **Models and slots are separate things:**
 - A **model** is a reusable definition: a formula, a script or a plug-in. The model library lists them.
 - A **slot** holds one model, with its own name, color, parameter values, events and readings. Two slots can hold the same model, for example two savings accounts.
-- Formulas and scripts are copied into the slot when it's added, so changing one slot never changes another. Plug-ins will be referred to by ID and version, since there's no source to copy.
+- Formulas and scripts are copied into the slot when it's added, so changing one slot never changes another. Plug-ins are referred to by their file name, since there's no source to copy (DESIGN.md, 6.6).
 - **Slots keep their positions.** Removing one leaves a gap, so the others keep their numbers, colors and hardware buttons. A scenario always keeps at least one slot.
 
 **The model picker** is a popover. It opens from an empty chip or its menu to add a model, and from a chip's Change model… or the Slot tab's Change… to give a slot a different one.
-- A search field at the top. Categories on the left: Money, Growth, Climate, Health, Physics, Blank and Plug-ins. Plug-ins stays empty until the WebAssembly host arrives (DESIGN.md, 16, M4). Blank has a small formula, a small Lua script and a small Python script to start your own from; adding one opens the Formula tab.
+- A search field at the top. Categories on the left: Money, Growth, Climate, Health, Physics, Blank and Plug-ins. Plug-ins lists the WebAssembly plug-ins in the `wasm` folder of the app's Libraries folder, each under the name and summary it gives itself, or its file's name (DESIGN.md, 6.6). They're found off the main thread each time the picker opens, so a plug-in just added shows up without restarting. With none, it says where to put them. Blank has a small formula, a small Lua script and a small Python script to start your own from; adding one opens the Formula tab.
 - Changing a model starts on the slot's current model.
-- Each model shows its kind (Formula, Lua, Python or Swift; later Plug-in or Remote) and a one-line description. Python models are listed only when the app includes Python (DESIGN.md, 6.4). Swift models are simulation modules built into the app (DESIGN.md, 6.5), such as Epidemic under Health.
+- Each model shows its kind (Formula, Lua, Python, Swift or Plug-in; later Remote) and a one-line description. Python models are listed only when the app includes Python (DESIGN.md, 6.4). Swift models are simulation modules built into the app (DESIGN.md, 6.5), such as Epidemic under Health. A plug-in's slot is like a module's: the Formula tab says it's a WebAssembly plug-in built outside the app, with no formula to edit, and Predict with offers no Edit formula….
 - The detail shows a preview of the model's line over 20 years with its defaults, its parameters and starting values, its step, and the events it handles and sends. The preview is computed off the main thread. A model that reads another slot, like Energy bill, has no preview on its own.
 - **Add to slot N** adds the model with its defaults, focuses the slot and opens the Slot tab. ↩ does the same, and Esc closes the picker.
 - **Beginning at the cursor:** a simulation that something sets off, such as an outbreak or a worm, begins where you're looking rather than at the scenario's start, which may be decades away. Its new slot gets the setting-off event at the cursor (`infect` 10 for the Internet worm, `imported` 10 for the epidemics), at the start of the cursor's day, or at its minute when zoomed in to a few days or less, and starts with nobody infected, so nothing happens before it. The message says so ("Added Internet worm to slot 7 as Worm, starting with its infect event on 3 Nov 2026, 14:07"). Then the view eases (2.5) to where the line does its changing: the event a tenth of the way in, and the line's rise and fall filling most of the width, from an hour for a fast worm to a year or so for an epidemic. The cursor goes to the event. It's an ordinary event of the slot's own: click it on the events strip to change its date, time or amount, or delete it. Undo takes the slot and its event away together.
@@ -407,7 +407,6 @@ A paused slot shows "Paused" and the reason in place of its line and values, and
 **Planned:**
 - **Variables, Events and Readings** beside the formula, as in the mockup, with each value at the cursor.
 - **Saving to the library:** a slot's model saved as "Your models".
-- **Plug-ins** in the picker (DESIGN.md, 6).
 - **Links view (⌘L):** slots as nodes, connections as wires.
   - Solid wire: same step. Dashed wire: previous step. Wires in a loop turn red.
   - Dragging from an output to another slot creates a connection, with resampling and timing pickers.

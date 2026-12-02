@@ -12,7 +12,7 @@ struct FormulaPane: View {
     @State private var insertCount = 0
 
     var body: some View {
-        if store.focused.isModule {
+        if !store.focused.hasText {
             ModuleNote(slot: store.focused)
         } else {
             editor
@@ -408,7 +408,9 @@ struct ModuleNote: View {
                 Text(slot.title).futureFont(14, weight: .semibold).lineLimit(1)
                 Text(slot.summary).futureFont(11).foregroundStyle(Theme.secondary).lineLimit(1)
             }
-            Text("\(slot.model) is a simulation built into the app in Swift, so it has no formula to edit.")
+            Text(slot.isPlugin
+                 ? "\(slot.model) is a WebAssembly plug-in, built outside the app, so it has no formula to edit."
+                 : "\(slot.model) is a simulation built into the app in Swift, so it has no formula to edit.")
                 .futureFont(12)
             Text("Its values are in the Slot tab, and events change it as they do any slot. "
                  + "To write a model of your own instead, choose Change model… and a blank formula or script.")

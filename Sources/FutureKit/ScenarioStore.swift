@@ -90,6 +90,15 @@ public final class ScenarioStore {
             return false
         }
 
+        /// Whether it's a WebAssembly plug-in, built elsewhere, with no text to edit (docs/DESIGN.md, 6.6).
+        public var isPlugin: Bool {
+            if case .plugin = kind { return true }
+            return false
+        }
+
+        /// Whether its model is text the Formula tab can edit: a formula or a script.
+        public var hasText: Bool { !isModule && !isPlugin }
+
         /// What the slot's text is: "formula" or "script".
         public var noun: String { isScript ? "script" : "formula" }
     }

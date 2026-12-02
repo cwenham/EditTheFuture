@@ -344,7 +344,7 @@ Hosts:
 1. **Built-in Swift models**: simulation modules (6.5), each in a folder of its own, built against a small contract and conforming to `TimelineModel` through it.
 2. **Formula models**: typed into the UI (6.2).
 3. **Scripts**: Lua and Python, typed into the UI too (6.4).
-4. **WebAssembly**: the main cross-platform plug-in format. Run in WasmKit, a WebAssembly runtime written in Swift that ships with the Swift 6.2 toolchain. Sandboxed by default (no file or network access unless granted). Plug-ins can be written in Swift, Rust, C or anything else that compiles to WebAssembly. Interpreted, so slower than native. For heavy plug-ins on iOS, a hidden WKWebView offers JIT-compiled WebAssembly.
+4. **WebAssembly**: the main cross-platform plug-in format (6.6). Run in WasmKit, a WebAssembly runtime written in Swift, pinned at 0.2.2. Sandboxed: no files, clock or network, a capped memory, and fuel that stops endless loops. Plug-ins can be written in Swift, Rust, C or anything else that compiles to WebAssembly. Interpreted, so slower than native. For heavy plug-ins on iOS, a hidden WKWebView offers JIT-compiled WebAssembly.
 5. **Native binaries (Mac only)**: out-of-process via ExtensionKit or an XPC service, so a crashing plug-in can't take the app down.
 6. **Remote hosts**: a server, or a paired device (section 7), using the same messages over the network.
 7. **FMUs (later, Mac)**: imported through the same interface.
@@ -674,9 +674,60 @@ A slot that names a module the app hasn't got, or a newer version than the app h
 4. **A sky map** and **the Internet worm** are done (9.6, above), with settled models (4.11), zooming in to an hour (UI.md, 2.5), and new slots beginning at the cursor (triggers, above). Worms that follow networks are later.
 5. Moving scripts' own file lookups (the Libraries folder, Python's home) behind the same kind of interface.
 
+### 6.6 WebAssembly plug-ins
+
+Begun in December 2026, the first part of M4. A plug-in is a model built outside the app, in C, Rust, Swift, Zig or anything else that compiles to WebAssembly, and dropped into the app as a `.wasm` file. It runs in [WasmKit](https://github.com/swiftwasm/WasmKit), a WebAssembly interpreter written in Swift.
+
+**Which WasmKit.** Version 0.2.2, pinned exactly. Later releases need Swift 6.3 and macOS 15; this package builds with Swift 6.2 and targets macOS 14. WasmKit 0.2.2 doesn't build against swift-system 1.7 or later, so `Package.swift` holds swift-system below 1.7. When the toolchain moves to Swift 6.3, move to the newest WasmKit and drop that pin. Xcode's toolchain doesn't include WasmKit (swift.org's does), so it's the package's first dependency from outside.
+
+**A third runtime, not a new kind of model.** A plug-in runs behind the same `ScriptRuntime` interface as Lua and Python (`WasmRuntime`, in `FutureScript`), and is a `ScriptModel` with the language `.wasm`. So everything scripts get, plug-ins get the same way: the app keeps the state as numbers (6.4), `set` events change parameters, readings correct values (4.6) and record what they replaced (8.4), Refit and Predict work, and results are cached. The model's "source" is the plug-in's file name.
+
+**Where plug-ins live.** In the `wasm` folder of the app's Libraries folder (6.4), beside `lua` and `python`. A slot names its plug-in in `scenario.md`, and, like a module's, has no block (15.2):
+
+```markdown
+## 3. Growth [Logistic growth, plugin: growth.wasm, shows: population]
+```
+
+The model picker's Plug-ins category lists every plug-in in that folder, named as it describes itself (UI.md, 5.7). A slot whose plug-in isn't there is paused, and says where to put it. An app that keeps plug-ins its own way builds one from its bytes: `ScriptProgram(plugin:name:)`, then `ScriptModel(program:)`.
+
+**The interface (version 1).** A plug-in exports its `memory` and these functions:
+
+| Export | Signature | What it does |
+|---|---|---|
+| `etf_abi` | `() -> i32` | Returns 1, the version of the interface. |
+| `etf_buffer` | `(size) -> i32` | Returns a place in its memory with room for `size` bytes. The app writes each call's numbers there. |
+| `etf_describe` | `() -> i64` | Its declarations as UTF-8 JSON: the place in the high 32 bits, the length in the low 32. |
+| `etf_step` | `(buffer, state, inputs, events) -> i32` | Runs one step. Returns how many events it sent, or a negative number when it failed. |
+| `etf_start` | the same | Optional. Adjusts the starting state. |
+| `etf_emitted` | `() -> i64` | The events the last step sent, as JSON, placed as `etf_describe`'s. |
+| `etf_error` | `() -> i64` | Optional. Why the last call failed, as text, shown in the slot. |
+
+- **The description** is the same JSON the script preludes report (`ScriptDescription`): `every`, `timeunit`, `params`, `vars` (with `isInit` for starting values), `inputs`, `emits` and `handlers`, each value with `label`, `min`, `max`, `by`, `as` and `fit` as a script's. A plug-in also says `stochastic` (whether it uses the seed), and, for the picker, `name`, `summary`, `slot` (a new slot's name) and `shows`.
+- **Each call:** at the buffer, the app writes the state (parameters, then state variables and outputs, as f64s), then the inputs, then 8 numbers of time (the step's index, the fractional year, month, day, day of the year, days since the start, `dt` in the time unit, and the step's random seed as an f64's bits), then the events as JSON: `[{"kind": "deposit", "slot": null, "date": "2031-06-01", "values": {"amount": 500}}]`, with values that aren't finite as `null`. The plug-in changes the state where it lies.
+- **Events it sends** are JSON too: `[{"kind": "Crowded", "values": {"share": 0.9}}]`.
+- **The only import** a plug-in may have is `etf.log(place, length)`, for text in its log. A plug-in built for WASI, or asking for anything else, is turned away with a message saying what it asked for. No files, clock or network: everything comes through its calls, which keeps it reproducible and inside App Store guideline 4.7.2.
+
+**Guard rails.**
+- **Fuel.** WasmKit 0.2 can't interrupt a call, so the app adds a counter to each plug-in as it loads (`WasmFuel`): a new global, exported as `etf_fuel`, that the start of every function and every loop takes one from, trapping at zero. The app fills it before each call: 50 million by default (`ScriptLimits.pluginFuel`), a second or two of work. A plug-in that loops or recurses for ever stops with "took too long", and stops at the same place on every machine, since it counts work rather than time. Its `start` function, if it has one, runs on the same fuel while loading.
+- **Memory** is capped at the scripts' limit, 64 MB (`ScriptLimits.memory`). Past it, `memory.grow` fails as WebAssembly says it should, with -1, and a plug-in that asks for more to begin with doesn't load.
+- **Every place** a plug-in hands back (its buffer, its description, its events) is checked against its memory's size before the app reads or writes there.
+- **One call at a time.** WasmKit's instances aren't thread-safe, so each loaded plug-in has a lock, as scripts do. Slots built from the same file share one loaded plug-in.
+
+**Trying one.** `Examples/plugins/growth.wat` is a plug-in written by hand in WebAssembly text, with comments on each part of the interface. `swift run etf-script Examples/plugins/growth.wat` runs it, and `--save <Libraries>/wasm/growth.wasm` saves it where the app finds it. (`etf-script` reads WebAssembly text for trying plug-ins without a compiler; the app reads only `.wasm`.)
+
+**Building plug-ins.** Not yet tried here: this Mac has no compiler that targets WebAssembly (Apple's clang has no `wasm32` target). With LLVM's own clang or wasi-sdk, a C plug-in would be built with `--target=wasm32 -nostdlib -Wl,--no-entry -Wl,--export-dynamic`, or Rust's `wasm32-unknown-unknown` target, or swift.org's toolchain with the Embedded Swift WebAssembly SDK. A small C header and a Rust crate for the interface are next.
+
+**Later:**
+- Speed: WasmKit interprets. For heavy plug-ins on iOS, a hidden WKWebView compiles WebAssembly (6.1). Measure first.
+- Plug-ins kept inside a scenario's folder, so a shared scenario brings its plug-ins. They'd follow the same trust rule as scripts in a downloaded scenario (13).
+- Several steps per call (5.6), which the remote-host protocol will want too.
+- Inputs and fields (4.10) from plug-ins.
+
 ## 7. Capability borrowing (paired devices)
 
 Some capabilities exist only on some devices. Apple's on-device language model (the Foundation Models framework) needs Apple Intelligence: Apple silicon Macs, and iPhones from the 15 Pro onwards. An Intel Mac can't run it, and an iMac Pro can't upgrade to macOS 26 anyway.
+
+So borrowing mostly runs from the phone to the Mac: an Intel Mac running Edit The Future borrows a paired iPhone 15 Pro or later to read events typed in plain language. The iPhone app is also a full editor of scenarios in its own right (M4).
 
 Paired devices can lend capabilities to each other over the same message protocol as remote models:
 
@@ -1064,7 +1115,7 @@ The goal is to open the app up in every reasonable and secure way. The rules:
    - Paired devices: explicit pairing, TLS-PSK, permissions per capability, revocable. No anonymous HTTP server.
    - Feeds fetch data (CSV and JSON), never code. Answers are capped at 64 MB, and requests have time limits. Cookies and caches aren't kept.
    - **Sign-ins** for feeds (API keys, tokens, usernames and passwords) are kept in the Keychain, never in `scenario.md`, which names a sign-in only by its name. Each sign-in is tied to the hosts it was saved for, and is sent only to them, only over HTTPS, and never through a redirect to another host. So a scenario from someone else can't send your key anywhere else, even by naming it (`credential: fred` on a feed at their own address).
-4. **Plug-ins** are sandboxed: WebAssembly gets no file or network access by default, and native plug-ins run in a separate sandboxed process. Data reaches a plug-in only through connections the user created.
+4. **Plug-ins** are sandboxed: WebAssembly plug-ins import nothing but a log, so they get no files, clock or network; their memory is capped, and fuel stops endless loops (6.6). Native plug-ins will run in a separate sandboxed process. Data reaches a plug-in only through connections the user created.
 5. **Scripts** are the user's own code, so they run in the app's process with guard rails: time and memory limits, Lua without its `os`, `io` and `debug` libraries, and audit hooks that keep Python off the network and from writing files (6.4).
 6. **Hardware** can send only commands from the vocabulary. Destructive edits (delete) always need on-screen confirmation.
 7. **Siri and Shortcuts** go through App Intents, which have system-level consent. Editing intents ask for confirmation.
@@ -1183,7 +1234,7 @@ select ts as date, temp_c as temp from readings where sensor = 'kitchen'
 | Part | How it's written |
 |---|---|
 | The scenario | The first heading: the scenario's name, then its settings in brackets. `start` is required. `seed` defaults to the engine's own. `currency` (`GBP`, `EUR`) is what its money is in, and defaults to US dollars. `rates` (`ecb`, `openexchangerates` or `none`) is where exchange rates come from, and defaults to `ecb`; `numbers` (`point-comma` and others) is how numbers are written, and defaults to each currency's own (5.11). |
-| A slot | A second-level heading: the slot's position, its name, then its settings in brackets. Positions 1–8 are the first bank (5.8); later banks aren't built yet. A missing number is an empty slot. The first setting in the brackets is the model's name, as the library calls it; it's left out for a model of the slot's own. Then `module` (a simulation module built into the app and its version, `epidemic@1`; 6.5), `shows` (the variable the graph draws), `as` (`number`, `percent`, `currency` or `temperature`), `currency` (a currency of the slot's own) and `color` (hex). Without `shows` the graph draws the model's first output, without `as` it uses that variable's own `as`, and without `currency` it uses the scenario's. |
+| A slot | A second-level heading: the slot's position, its name, then its settings in brackets. Positions 1–8 are the first bank (5.8); later banks aren't built yet. A missing number is an empty slot. The first setting in the brackets is the model's name, as the library calls it; it's left out for a model of the slot's own. Then `module` (a simulation module built into the app and its version, `epidemic@1`; 6.5), `plugin` (a WebAssembly plug-in's file name in the Libraries' `wasm` folder, `growth.wasm`; 6.6), `shows` (the variable the graph draws), `as` (`number`, `percent`, `currency` or `temperature`), `currency` (a currency of the slot's own) and `color` (hex). Without `shows` the graph draws the model's first output, without `as` it uses that variable's own `as`, and without `currency` it uses the scenario's. |
 | The model | The first fenced block in a model's language in the slot's section (not under Readings), exactly as the Formula tab shows it. The block's language gives the kind: `etf` for a formula (6.2), `lua` or `python` for a script (6.4). A part such as Values ends where the model's block starts. A slot with a `module` has no block; one there is kept as written, but not used, and changing a slot to a module takes its block away. |
 | The slot's own values | `### Values`: one `- name: value` line for each parameter or starting value that differs from the model's default (6.2). |
 | Events | `### Events`: one line per event or recurring rule. |
@@ -1376,7 +1427,7 @@ Sources left out: Stooq now checks for a browser before its downloads; CMU Delph
 | Scripts | Lua and Python models (6.4). Done in October 2026, between M1 and M2. |
 | M2 | CoreMIDI adapter and hardware prototype profile; App Intents (Shortcuts, Spotlight, Siri); the command-line tool. App Intents and the `etf` tool are done (10.3, 10.4), the tool through a local socket rather than XPC. The CoreMIDI adapter waits for the hardware. |
 | M3 | Drag the future UI; readings import; drift alerts. All done in November 2026, with feeds, direct-insertion assimilation, Refit, Predict with and the automatic pick (15.8, 4.6, 8.4, 8.2, 14, 8.1). Sketching a whole curve (8.1) is left for M5, with Apple Pencil. |
-| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events |
+| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is next, on the local network only (Bonjour, pairing with a one-time code that exchanges a long key kept in the Keychain, TLS-PSK), then the iPhone app as a full editor that also lends an Intel Mac its language model (7). |
 | M5 | iPad with Apple Pencil curve sketching; widgets and Control Center controls; CloudKit sync |
 | Later | Ensembles and fan charts; FMU import; ExtensionKit plug-ins on Mac; custom Bluetooth LE service |
 
@@ -1422,7 +1473,7 @@ Package.swift
 Sources/
   FutureEngine/      time grids, CivilDate, events, variables, TimelineModel, fields, Scenario (coordinator, parallel groups), wiring checks, goal seek, fitting (misses, slot copies, least squares, Refit), drift checks
   FutureFormula/     formula language: lexer, parser, analysis, resolution to arrays, evaluator, FormulaModel; editing tools (colouring, completion, diagnoses with fixes)
-  FutureScript/      Lua and Python scripts (6.4): ScriptModel, ScriptPrograms (loading and sharing), the two runtimes and their preludes (the script API), editing tools
+  FutureScript/      Lua and Python scripts (6.4) and WebAssembly plug-ins (6.6): ScriptModel, ScriptPrograms (loading and sharing), the runtimes and the script preludes (the script API), WasmRuntime and WasmFuel, editing tools
   FutureVisuals/     what backdrops show (9.6), without SwiftUI: BackdropKind and the catalog, BackdropInput, RGBA, Natural Earth's countries (WorldCountriesData.swift) on Equal Earth, the Bright Star Catalogue (BrightStarsData.swift) on Hammer
   FutureSimulation/  the contract simulation modules are built against (6.5): SimulationModule, ModuleReference, data needs and tables, ModuleCatalog, NumericSimulation and NumericModel
   Simulations/       one folder per simulation module, each its own target seeing only FutureEngine and FutureSimulation
@@ -1440,9 +1491,10 @@ Sources/
   FutureUI/          the views: panel, Canvas plots, side pane (Event, Slot and Formula tabs), model picker, formula editor, feed setup, scenario menu and form, the backdrops' drawings (Backdrops/), snapshot exporter, scroll mapping
   EditTheFutureMac/  the menu bar app: floating panel, hot-keys, menu bar item, etf:// links, the command router and the socket server, App Intents, drift notifications
   etf-bench/         performance benchmarks (swift run -c release etf-bench)
-  etf-script/        runs a script model without the app and prints CSV
+  etf-script/        runs a script model or plug-in (.lua, .py, .wasm, or .wat text) without the app and prints CSV
   etf/               the command-line tool inside the app: sends one request and prints the reply (10.3)
   etf-feed/          fetches a feed without the app and prints CSV
+Examples/plugins/    growth.wat: a plug-in written in WebAssembly text, showing the interface (6.6)
 Vendor/Python/       CPython from BeeWare, fetched by scripts/fetch-python.sh (not in git)
 Tests/
   FutureEngineTests/    grids, recurrence, lazy evaluation, invalidation, coupling, loops, event routes, fast paths, parallel groups, least squares, fields from checkpoints, settled models
@@ -1452,7 +1504,7 @@ Tests/
   Simulations/Worm/       the Internet worm against the logistic curve, Code Red's and Slammer's numbers, settling, congestion, cleanup, patching, events, conservation
   Simulations/WorldEpidemic/  the World epidemic on small made-up worlds: one country is Epidemic step for step, spread by distance and size, travel bans, imported cases, vaccines, conservation, links
   Simulations/Epidemic/  the Epidemic module against the final-size equation, early growth, R₀ below 1, vaccination, imported cases, events, extremes and conservation
-  FutureScriptTests/    both languages side by side: results, readings as corrections, declarations, events, inputs, randomness, errors and lines, time and memory limits, libraries, Python's audit hooks, fit and Refit; colouring and completion
+  FutureScriptTests/    both languages side by side: results, readings as corrections, declarations, events, inputs, randomness, errors and lines, time and memory limits, libraries, Python's audit hooks, fit and Refit; colouring and completion; WebAssembly plug-ins: the interface, events, extreme values, fuel, memory, imports, the example
   FutureCommandsTests/  URL scheme, confirmation policy, the etf tool's arguments, amounts and printing, the wire format, the socket (round trips, refused callers, stale sockets), MIDI parsing and mapping, feedback encoding
   FutureDocumentTests/  scenario.md read and written back, mistakes, numbers and dates; CSV and SQLite readings and their guards; feeds' lines, copies and merging; cache files; restored results
   FutureFeedsTests/     each source's requests and answers (from fixtures), dates and numbers, sign-ins and their hosts, paging, errors, the ready-made feeds

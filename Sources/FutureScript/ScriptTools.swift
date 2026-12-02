@@ -102,6 +102,8 @@ public enum ScriptVocabulary {
             return ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def",
                     "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda",
                     "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "match", "case"]
+        case .wasm:
+            return []
         }
     }
 
@@ -115,6 +117,8 @@ public enum ScriptVocabulary {
             return ["print", "len", "range", "abs", "min", "max", "sum", "round", "int", "float", "str", "bool", "list",
                     "dict", "tuple", "set", "enumerate", "zip", "sorted", "reversed", "map", "filter", "any", "all",
                     "isinstance", "pow", "divmod", "math", "random", "statistics", "self"]
+        case .wasm:
+            return []
         }
     }
 }

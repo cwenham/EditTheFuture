@@ -54,7 +54,7 @@ public enum ScenarioFormat {
 
     static func slotLines(_ slot: SlotFile) -> [String] {
         var out = [slotHeading(slot, extras: [])]
-        if slot.module == nil, !slot.source.isEmpty || slot.problem == nil {
+        if slot.hasBlock, !slot.source.isEmpty || slot.problem == nil {
             out.append("")
             out += modelLines(slot)
         }
@@ -84,6 +84,7 @@ public enum ScenarioFormat {
         var settings: [Setting] = []
         if !slot.model.isEmpty { settings.append(Setting(key: slot.model, value: nil)) }
         if let module = slot.module { settings.append(Setting(key: "module", value: module)) }
+        if let plugin = slot.plugin { settings.append(Setting(key: "plugin", value: plugin)) }
         if let shows = slot.shows { settings.append(Setting(key: "shows", value: shows)) }
         if let format = slot.format { settings.append(Setting(key: "as", value: format)) }
         if let currency = slot.currency { settings.append(Setting(key: "currency", value: currency.code)) }
@@ -444,6 +445,8 @@ private struct Reader {
                 slot.model = setting.key
             case ("module", let value?):
                 slot.module = value
+            case ("plugin", let value?), ("plug-in", let value?):
+                slot.plugin = value
             case ("backdrop", let value?):
                 if let backdrop = BackdropSetting(text: value) { slot.backdrop = backdrop } else {
                     extras.append(setting)
@@ -490,7 +493,7 @@ private struct Reader {
         // slot has none: a block there is kept as written, but not used.
         let readingsParts = partStarts.enumerated().filter { $0.element.1 == .readings }.map { $0.element.0..<headingEnd($0.offset) }
         var otherBlock = false
-        for index in (range.lowerBound + 1)..<range.upperBound where slot.module == nil
+        for index in (range.lowerBound + 1)..<range.upperBound where slot.hasBlock
             && !readingsParts.contains(where: { $0.contains(index) }) {
             guard case .fenceOpen(let language, let end) = kinds[index] else { continue }
             guard let modelLanguage = ModelLanguage(fence: language) else { otherBlock = true; continue }
@@ -505,7 +508,7 @@ private struct Reader {
             if let model = layout.model, model.lowerBound > partStarts[offset].0, model.lowerBound < end { return model.lowerBound }
             return end
         }
-        if layout.model == nil && slot.module == nil {
+        if layout.model == nil && slot.hasBlock {
             let message = otherBlock
                 ? "The model's block needs a language: ```etf for a formula, ```lua or ```python for a script."
                 : "This slot has no model. Add a ```etf, ```lua or ```python block under its heading."
@@ -738,24 +741,25 @@ private struct Writer {
     func slot(_ new: SlotFile, over layout: SlotLayout, was old: SlotFile) -> [String] {
         var out: [String] = []
         let headingSame = new.position == old.position && new.name == old.name && new.model == old.model && new.module == old.module
+            && new.plugin == old.plugin
             && new.shows == old.shows && new.format == old.format && new.currency == old.currency && new.color == old.color
             && new.backdrop == old.backdrop
         out.append(headingSame ? lines[layout.lines.lowerBound] : ScenarioFormat.slotHeading(new, extras: layout.extras))
-        let modelSame = new.language == old.language && new.source == old.source && new.module == old.module
+        let modelSame = new.language == old.language && new.source == old.source && new.module == old.module && new.plugin == old.plugin
         let partStarts = Dictionary(uniqueKeysWithValues: layout.parts.map { ($0.value.lines.lowerBound, $0.key) })
 
         var index = layout.lines.lowerBound + 1
-        if layout.model == nil && !new.source.isEmpty && new.module == nil {
+        if layout.model == nil && !new.source.isEmpty && new.hasBlock {
             out.append("")
             out += ScenarioFormat.modelLines(new)
             if index < layout.lines.upperBound, !lines[index].trimmingCharacters(in: .whitespaces).isEmpty { out.append("") }
         }
         while index < layout.lines.upperBound {
             if let model = layout.model, index == model.lowerBound {
-                // A slot changed to a module loses its block, and the blank line after it.
+                // A slot changed to a module or plug-in loses its block, and the blank line after it.
                 if modelSame {
                     out += Array(lines[model])
-                } else if new.module == nil {
+                } else if new.hasBlock {
                     out += ScenarioFormat.modelLines(new)
                 } else if model.upperBound < layout.lines.upperBound,
                           lines[model.upperBound].trimmingCharacters(in: .whitespaces).isEmpty {

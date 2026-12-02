@@ -14,14 +14,17 @@ struct ModelPicker: View {
     @State private var query = ""
     @State private var category = ModelTemplate.Category.money
     @State private var selection: String?
+    /// The plug-ins in the wasm library folder, loaded off the main thread when the picker opens.
+    @State private var plugins: [ModelTemplate] = []
     @FocusState private var searchFocused: Bool
 
     static let size = CGSize(width: 720, height: 460)
 
     private var templates: [ModelTemplate] {
-        query.trimmingCharacters(in: .whitespaces).isEmpty
-            ? store.configuration.templates.filter { $0.category == category }
-            : ModelLibrary.search(query, in: store.configuration.templates)
+        let all = store.configuration.templates + plugins
+        return query.trimmingCharacters(in: .whitespaces).isEmpty
+            ? all.filter { $0.category == category }
+            : ModelLibrary.search(query, in: all)
     }
 
     private var selected: ModelTemplate? {
@@ -75,6 +78,10 @@ struct ModelPicker: View {
                 selection = current.id
             }
         }
+        .task {
+            let found = await Task.detached(priority: .userInitiated) { ModelLibrary.pluginTemplates() }.value
+            if found != plugins { plugins = found }
+        }
         .futureAppearance()
     }
 
@@ -125,7 +132,7 @@ struct ModelPicker: View {
             VStack(alignment: .leading, spacing: 2) {
                 if templates.isEmpty {
                     Text(query.isEmpty && category == .plugins
-                         ? "Plug-ins will appear here once the WebAssembly host is built (milestone M4). Lua and Python scripts are in the other categories."
+                         ? "No plug-ins yet. Put WebAssembly plug-ins (.wasm files) in the wasm folder of the app's Libraries folder, and they appear here."
                          : "No models match “\(query)”.")
                         .futureFont(12)
                         .foregroundStyle(Theme.secondary)

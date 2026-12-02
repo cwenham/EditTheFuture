@@ -7,7 +7,10 @@ import PackageDescription
 let pythonFramework = Context.packageDirectory + "/Vendor/Python/Python.xcframework"
 let hasPython = FileManager.default.fileExists(atPath: pythonFramework)
 
-var scriptDependencies: [Target.Dependency] = ["FutureEngine", "CLua"]
+// WebAssembly plug-ins run in WasmKit (docs/DESIGN.md, 6.6). 0.2.2 is the last release that builds with
+// Swift 6.2 and macOS 14; later ones need Swift 6.3 and macOS 15.
+var scriptDependencies: [Target.Dependency] = ["FutureEngine", "CLua", .product(name: "WasmKit", package: "WasmKit"),
+                                               .product(name: "WasmParser", package: "WasmKit")]
 var pythonTargets: [Target] = []
 if hasPython {
     scriptDependencies.append("CPythonBridge")
@@ -37,6 +40,11 @@ let package = Package(
         .executable(name: "etf-script", targets: ["etf-script"]),
         .executable(name: "etf-feed", targets: ["etf-feed"]),
         .executable(name: "etf", targets: ["etf"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/swiftwasm/WasmKit.git", exact: "0.2.2"),
+        // WasmKit 0.2.2 doesn't build against swift-system 1.7 or later, whose new Stat type clashes with its own.
+        .package(url: "https://github.com/apple/swift-system", "1.5.0"..<"1.7.0"),
     ],
     targets: [
         .target(name: "FutureEngine"),
@@ -83,14 +91,16 @@ let package = Package(
         .executableTarget(name: "etf", dependencies: ["FutureCommands"]),
         // Fetches a feed without the app: swift run etf-feed "[feed: fred, series: DGS10]"
         .executableTarget(name: "etf-feed", dependencies: ["FutureFeeds", "FutureDocument", "FutureEngine"]),
-        // Runs a script model without the app: swift run etf-script <file>
-        .executableTarget(name: "etf-script", dependencies: ["FutureScript", "FutureEngine"]),
+        // Runs a script model or plug-in without the app: swift run etf-script <file>. It reads WebAssembly
+        // text too, for trying plug-ins without a compiler; the app doesn't.
+        .executableTarget(name: "etf-script", dependencies: ["FutureScript", "FutureEngine", .product(name: "WAT", package: "WasmKit")]),
         // Performance benchmarks: swift run -c release etf-bench
         .executableTarget(name: "etf-bench", dependencies: ["FutureUI", "FutureKit", "FutureFormula", "FutureEngine", "FutureSimulation",
                                                              "SimulationCatalog"]),
         .testTarget(name: "FutureEngineTests", dependencies: ["FutureEngine"]),
         .testTarget(name: "FutureFormulaTests", dependencies: ["FutureFormula", "FutureEngine"]),
-        .testTarget(name: "FutureScriptTests", dependencies: ["FutureScript", "FutureEngine"]),
+        .testTarget(name: "FutureScriptTests", dependencies: ["FutureScript", "FutureEngine", .product(name: "WAT", package: "WasmKit"),
+                                                              .product(name: "WasmKit", package: "WasmKit")]),
         .testTarget(name: "FutureCommandsTests", dependencies: ["FutureCommands"]),
         .testTarget(name: "FutureDocumentTests", dependencies: ["FutureDocument", "FutureEngine", "FutureFormula"],
                     linkerSettings: [.linkedLibrary("sqlite3")]),

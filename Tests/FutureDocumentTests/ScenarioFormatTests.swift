@@ -449,6 +449,28 @@ struct ScenarioFormatTests {
         #expect(try ScenarioFormat.parse(fresh).file.slots[0].module == "epidemic@1")
     }
 
+    @Test("A plug-in's slot names its file in its heading, has no block, and reads and writes back as it was")
+    func pluginSlot() throws {
+        let text = Self.moduleExample.replacingOccurrences(of: "[Epidemic, module: epidemic@1, shows: infectious]",
+                                                           with: "[Growth, plugin: growth.wasm, shows: population]")
+        let parsed = try ScenarioFormat.parse(text)
+        #expect(parsed.problems.isEmpty)
+        let slot = parsed.file.slots[0]
+        #expect(slot.plugin == "growth.wasm" && slot.module == nil && !slot.hasBlock)
+        #expect(slot.source.isEmpty && slot.problem == nil)
+        #expect(ScenarioFormat.text(for: parsed.file, over: parsed) == text)
+        let fresh = ScenarioFormat.text(for: parsed.file)
+        #expect(fresh.contains("## 1. Outbreak [Growth, plugin: growth.wasm, shows: population]\n\n### Values"))
+
+        // A formula slot changed to a plug-in loses its block.
+        var file = parsed.file
+        file.slots[1].plugin = "growth.wasm"
+        file.slots[1].source = ""
+        let changed = ScenarioFormat.text(for: file, over: parsed)
+        #expect(changed.contains("## 2. Savings [Savings account, plugin: growth.wasm, shows: balance]\n"))
+        #expect(!changed.contains("```"))
+    }
+
     @Test("Changing a slot to a module takes its block away, and back to a formula puts one in")
     func moduleChange() throws {
         let parsed = try ScenarioFormat.parse(Self.moduleExample)

@@ -205,7 +205,7 @@ struct PredictMenu: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.proposal)
-            if !store.focused.isModule {
+            if store.focused.hasText {
                 Button(store.focused.isScript ? "Edit script…" : "Edit formula…") { store.showFormulaEditor() }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.proposal)

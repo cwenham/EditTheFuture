@@ -22,7 +22,7 @@ public struct ScriptModel: AuthoredModel {
     public let startingValueNames: [String]
     public let handledEventKinds: [String]
 
-    let program: ScriptProgram
+    public let program: ScriptProgram
     private let initial: [Double]
     private let parameterIndex: [String: Int]
     private let readableNames: [String]
@@ -34,10 +34,16 @@ public struct ScriptModel: AuthoredModel {
     /// - Parameter values: the slot's own values for parameters and starting values, by name.
     ///   Names the script doesn't declare are ignored.
     public init(_ source: String, language: ScriptLanguage, name: String = "Script", values: [String: Double] = [:]) throws {
-        let program = try ScriptPrograms.program(source, language: language)
+        self.init(program: try ScriptPrograms.program(source, language: language), name: name, values: values)
+    }
+
+    /// A model from a program already loaded, such as a plug-in an app loaded from its bytes
+    /// (`ScriptProgram(plugin:name:)`).
+    public init(program: ScriptProgram, name: String = "Script", values: [String: Double] = [:]) {
         let shape = program.shape
+        let source = program.source
         self.source = source
-        self.language = language
+        self.language = program.language
         self.program = program
 
         parameterNames = shape.params.map(\.name)
@@ -63,7 +69,8 @@ public struct ScriptModel: AuthoredModel {
         inputKeys = shape.inputs.map(\.reference.text)
         readableIndex = Dictionary(readableNames.enumerated().map { ($0.element, $0.offset) }) { first, _ in first }
 
-        let stochastic = ["random", "normal", "gauss"].contains { source.contains($0) }
+        // A plug-in says so in its description; a script is taken at its word.
+        let stochastic = shape.stochastic ?? ["random", "normal", "gauss"].contains { source.contains($0) }
         descriptor = shape.descriptor(name: name, stochastic: stochastic)
     }
 
@@ -108,7 +115,7 @@ public struct ScriptModel: AuthoredModel {
     }
 
     public func replacingValues(_ values: [String: Double]) throws -> ScriptModel {
-        try ScriptModel(source, language: language, name: descriptor.name, values: overrides.merging(values) { $1 })
+        ScriptModel(program: program, name: descriptor.name, values: overrides.merging(values) { $1 })
     }
 
     public func values(of state: State) -> [String: Double] {
