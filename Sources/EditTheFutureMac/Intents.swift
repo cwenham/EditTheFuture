@@ -1,5 +1,8 @@
 #if os(macOS)
 import AppIntents
+// Named outright because swift.org toolchains don't load this overlay on their own; it holds
+// result(value:dialog:view:), which GetValueIntent uses.
+import _AppIntents_SwiftUI
 import CoreSpotlight
 import FutureCommands
 import FutureEngine
