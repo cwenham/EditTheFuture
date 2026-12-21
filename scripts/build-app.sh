@@ -109,8 +109,17 @@ PLIST
 # library inside, goes in Contents/Frameworks (docs/DESIGN.md, 6.4).
 if [[ -d "$bin_path/Python.framework" ]]; then
     mkdir -p "$app/Contents/Frameworks"
-    ditto "$bin_path/Python.framework" "$app/Contents/Frameworks/Python.framework"
+    python="$app/Contents/Frameworks/Python.framework"
+    ditto "$bin_path/Python.framework" "$python"
     install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/EditTheFuture"
+    # fetch-python.sh removes the test suite and installers after Python's own signature was made,
+    # so the framework is signed again, from the inside out: its extension modules, its helper app,
+    # then the framework itself.
+    find "$python/Versions/Current/" -type f \( -name '*.so' -o -name '*.dylib' \) \
+        -exec codesign --force --sign - {} + >/dev/null
+    [[ -d "$python/Versions/Current/Resources/Python.app" ]] \
+        && codesign --force --sign - "$python/Versions/Current/Resources/Python.app" >/dev/null
+    codesign --force --sign - "$python" >/dev/null
 fi
 
 # Shortcuts, Siri and Spotlight read the app's intents from Contents/Resources/Metadata.appintents,
