@@ -14,6 +14,7 @@ A Swift app (Mac first, then iPad and iPhone) showing an infinite, editable grap
 - A feed without the app: `swift run etf-feed "[feed: fred, series: DGS10]" --since 2026-01-01`; `--check` fetches every ready-made feed that needs no key; `--rates GBP,EUR` fetches exchange rates.
 - The command-line tool, once the app is built: `.build/EditTheFuture.app/Contents/MacOS/etf help` (`etf value savings --at 2030`, `etf data savings --every monthly`). The app trusts only the copy inside it.
 - A stand-in lender for paired devices, without an iPhone: `swift run etf-remote lend` (then Settings › Paired Devices in the app); `etf-remote forget` clears its pairings.
+- The iPhone app: `xcodebuild build -project Apps/iOS/EditTheFuture-iOS.xcodeproj -scheme EditTheFuture -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath <scratch>/dd`, then launch `Edit The Future.app` from there in the simulator (HANDOFF.md, Checking your work).
 - App: `scripts/build-app.sh`, then `open .build/EditTheFuture.app`. It's a menu bar app; show the panel with ⌃⌥Space or `open "etf://show?timeline=savings&at=2060-01"`.
 
 ## Rules

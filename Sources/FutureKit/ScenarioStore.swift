@@ -263,6 +263,10 @@ public final class ScenarioStore {
     public internal(set) var pendingRemoval: UUID?
 
     /// The event in the add-event pane. Always present; it targets the focused slot and starts at now.
+    /// Counts events added, changed or deleted through the event editor, so a sheet holding it can
+    /// close when one is (docs/UI.md, 9).
+    public private(set) var eventEditsFinished = 0
+    package func finishedEventEdit() { eventEditsFinished += 1 }
     public var eventDraft = EventDraft(slotIndex: 0, date: .distantPast, kind: .setParameter) {
         didSet {
             guard eventDraft != oldValue else { return }

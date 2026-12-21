@@ -1,9 +1,9 @@
 import SwiftUI
 import FutureEngine
 import FutureFeeds
+import FutureKit
 #if os(macOS)
 import AppKit
-import FutureKit
 #endif
 
 /// The scenario's name at the top left of the header. Clicking it opens the scenario menu

@@ -48,7 +48,8 @@ Begun in November 2026. The engine and the graph are meant to be used by other a
 |---|---|
 | `ScenarioGraph(store:parts:interactive:wheel:drawsBackground:)` | The focused graph with its time axis, and optionally its title, the events strip and the lanes (`Parts`). The cursor follows the pointer. Interactive, clicks pick dates and events, set targets and select slots; read-only, they don't. |
 | `ScenarioEditor(store:)` | The side pane's tabs (Event, Slot, Formula) and what they show, with Drag the future's card while a target is set. |
-| `EventEditor`, `SlotEditor`, `FormulaEditorPane` (Mac) | One tab each, with its own popovers and sheets. Each has a `minimumWidth`. |
+| `EventEditor`, `SlotEditor`, `FormulaEditorPane` | One tab each, with its own popovers and sheets. Each has a `minimumWidth`. On iOS the formula editor is a `UITextView` with the same highlighting (`FormulaEditorTouch.swift`). |
+| `PhoneScenarioView(store:actions:)`, `PhoneScenarioList` | The iPhone app's screen and its scenario list (UI.md, 9). The graph in it is drawn in a compact layout (`\.compactTimeline`). |
 | `PanelView(store:actions:wheel:)` | The whole panel, as the app shows it. |
 
 **Moving through time.** A graph takes the wheel, the trackpad and pinches over itself, wherever it's placed: a view behind it watches the window's events and takes those inside its bounds (SwiftUI has no wheel events on macOS 14), and never takes clicks. Elsewhere the wheel scrolls what's under the pointer, as before. `TimelineWheel` holds whether the mouse has a horizontal wheel: found the first time one turns (`.automatic`), or chosen (`.twoWheels`, `.oneWheel`). Graphs given the same one agree; the app's remembers both in its defaults, and its Settings window changes them (UI.md, 7). `TimelineKeys.handle(_:store:)` answers the graph's keys (docs/UI.md, 4.1) for an app to call from its own key handling, as the panel does for keys no text field took.
@@ -751,10 +752,16 @@ The device that has a capability is the **lender**; the one that uses it is the 
 
 **The Mac's side** (`feature/mac-borrowing`): `PairedDevices` in the app keeps the pairings and finds lenders with Bonjour (`LenderDirectory`) once there are any, so the Local Network prompt waits until the person pairs. `RemoteBorrower` keeps a connection to each lender, opened when first needed and again after it drops, and is the store's `EventReader`. The reader is defined in `FutureCommands` with `EventContext` and `ParsedEvent`, so `FutureKit` asks for a reading without knowing who gives it. Text the command bar doesn't understand goes to the reader, and the store keeps the answer as a `PlainReading` until the person adds it (`addPlainReading`, which goes through `addEvent`, the same checks as Shortcuts and the etf tool) or lets it go (UI.md 4.1, 7).
 
-**Trying it without an iPhone:** `swift run etf-remote lend` is a stand-in lender on the same Mac, under its own Keychain service so its pairings stay apart from the app's. It pairs with any Mac that asks, showing the code in the terminal and asking y/n, and reads by rule: an amount, in or out, how often ("payday" as monthly), and from when. `etf-remote list` and `forget` show and clear its pairings.
+**Trying it without an iPhone:** `swift run etf-remote lend` is a stand-in lender on the same Mac, under its own Keychain service so its pairings stay apart from the app's. It pairs with any Mac that asks, showing the code in the terminal and asking y/n, and reads by rule: an amount, in or out, how often ("payday" as monthly), and from when. `etf-remote list` and `forget` show and clear its pairings. It stands in for the Mac's side too, to try a lender such as the iPhone app from a terminal: `etf-remote pair` finds a device waiting to pair and asks for the code it shows, and `etf-remote ask "500 monthly from march"` has a paired lender read the text against the built-in scenario's slots.
+
+**The iPhone's side** (`Apps/iOS`, begun December 2026): an Xcode project (`EditTheFuture-iOS.xcodeproj`) for the app's shell, linking the package's libraries; the screens are in `FutureUI` (UI.md, 9).
+- **Reading:** `PhoneReaders.choose()` picks who reads plain language. Where `SystemLanguageModel.default` is available (iOS 26, Apple Intelligence on), `AppleModelReader` runs a `LanguageModelSession` with guided generation into `GeneratedEvent`, with instructions from `EventReadingPrompt` (the slots by name and title, what each takes, today's date) and temperature 0. In the simulator, which can't run the model on an Intel Mac, a `RuleEventReader` reads instead, so lending can be tried. On a phone without Apple Intelligence nothing reads, the lending screen says why, and `nl.parseEvent` isn't offered.
+- **Checking the answer:** the model fills in plain fields (`EventReadingDraft`, in `FutureCommands`), and `parsedEvent(in:)` matches the slot and value names to the scenario's (ignoring case and accents), checks the kind against what the slot takes, the date, the repeat and `isWellFormed`, and refuses with a reason otherwise. So a model's mistakes come back as words, never as a malformed event.
+- **Lending** (`Lending`): while the app is active and a Mac is paired, a `RemoteListener` serves a `RemoteLender` with the pairings in `KeychainPairingStore`. Pairing (`pairOnce`) runs only while the person waits on the Lend to Mac screen, which shows the code with Allow and Don't Allow. The same reader serves the phone's own ask bar.
+- **Saving:** scenarios are folders in the app's Documents (visible in Files). The app saves when it leaves the screen, and checks the file again when it comes back.
 
 **Not done yet:**
-- The iPhone app, which lends and is a full editor.
+- Trying Apple's model on a real iPhone: so far only the rule reader has served a Mac.
 - Remote models: a slot whose model runs on another device, with the same messages as plug-ins (`describe`, `start`, batched steps, state). The connection, pairing and permissions above are what it will use.
 
 Providers for natural-language features, in order of preference: on-device Foundation Models (Apple silicon Mac, iPhone, iPad), a borrowed paired device, a local model, then an opt-in cloud API.
@@ -1447,7 +1454,7 @@ Sources left out: Stooq now checks for a browser before its downloads; CMU Delph
 | Scripts | Lua and Python models (6.4). Done in October 2026, between M1 and M2. |
 | M2 | CoreMIDI adapter and hardware prototype profile; App Intents (Shortcuts, Spotlight, Siri); the command-line tool. App Intents and the `etf` tool are done (10.3, 10.4), the tool through a local socket rather than XPC. The CoreMIDI adapter waits for the hardware. |
 | M3 | Drag the future UI; readings import; drift alerts. All done in November 2026, with feeds, direct-insertion assimilation, Refit, Predict with and the automatic pick (15.8, 4.6, 8.4, 8.2, 14, 8.1). Sketching a whole curve (8.1) is left for M5, with Apple Pencil. |
-| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is begun (7): on the local network only, with Bonjour, pairing checked by a six-digit code, keys in the Keychain, TLS-PSK and capabilities lent one by one. The Mac pairs in Settings and sends plain language it can't read to a paired device, with a preview. Next: the iPhone app as a full editor that also lends an Intel Mac its language model, then remote models. |
+| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is begun (7): on the local network only, with Bonjour, pairing checked by a six-digit code, keys in the Keychain, TLS-PSK and capabilities lent one by one. The Mac pairs in Settings and sends plain language it can't read to a paired device, with a preview. The iPhone app is begun: a full editor of scenarios that lends a paired Mac its language model (Apple Intelligence on a device, rules in the simulator). Next: trying it on a real iPhone, then remote models. |
 | M5 | iPad with Apple Pencil curve sketching; widgets and Control Center controls; CloudKit sync |
 | Later | Ensembles and fan charts; FMU import; ExtensionKit plug-ins on Mac; custom Bluetooth LE service |
 
@@ -1503,7 +1510,7 @@ Sources/
     Catalog/         SimulationCatalog: the modules that come with the app
   CLua/              Lua 5.5.1 from lua.org, without os, io, package and debug, plus etf_lua.c (memory cap, time limit, require)
   CPythonBridge/     etf_python.c: starting CPython, audit hooks, the watchdog for time limits. Built only when Vendor/Python exists.
-  FutureCommands/    Command vocabulary, questions and replies, DeviceFeedback, etf:// URL scheme, the etf tool's arguments and printing, the local socket and its caller check, MIDI decoding, profile and feedback
+  FutureCommands/    Command vocabulary, questions and replies, DeviceFeedback, etf:// URL scheme, the etf tool's arguments and printing, the local socket and its caller check, MIDI decoding, profile and feedback, reading events from plain language (EventReading: the rule reader, a model's draft and its prompt)
   FutureDocument/    saved scenarios (15): scenario.md's reader and writer, numbers and dates, readings from CSV and SQLite, feeds' lines and copies, cache files, the scenario folder
   FutureFeeds/       feeds (15.8): sources (Providers/), ready-made feeds (FeedCatalog), sign-ins and the Keychain, fetching; tables of readings to import (ImportTable)
   FutureRemote/      paired devices (7): pairing, the Keychain store, TLS-PSK over Bonjour, lending capabilities
@@ -1516,6 +1523,7 @@ Sources/
   etf-script/        runs a script model or plug-in (.lua, .py, .wasm, or .wat text) without the app and prints CSV
   etf/               the command-line tool inside the app: sends one request and prints the reply (10.3)
   etf-feed/          fetches a feed without the app and prints CSV
+Apps/iOS/            the iPhone app: an Xcode project linking the package, its shell, lending and reading (7; UI.md 9)
 Examples/plugins/    growth.wat: a plug-in written in WebAssembly text, showing the interface (6.6)
 Vendor/Python/       CPython from BeeWare, fetched by scripts/fetch-python.sh (not in git)
 Tests/

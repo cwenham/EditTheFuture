@@ -1,6 +1,6 @@
 # Handoff
 
-Where the work stands, for the next Claude session. Last updated 2026-12-02, on `feature/remote-host`, after adding the WebAssembly host for plug-ins (DESIGN.md 6.6) and beginning the remote-host protocol (DESIGN.md 7), both part of M4.
+Where the work stands, for the next Claude session. Last updated 2026-12-02, on `claude/iphone-app-3137a0`, after beginning the iPhone app (UI.md 9, DESIGN.md 7): a full editor that lends a paired Mac its language model. Before that: the WebAssembly host (DESIGN.md 6.6) and the remote-host protocol, all part of M4.
 
 Read this first, then [DESIGN.md](DESIGN.md) (engine and architecture) and [UI.md](UI.md) (the UI spec, with implementation notes in section 12). Problems known to be in the app now are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md). The UI mockups are on a design canvas linked at the top of UI.md.
 
@@ -56,6 +56,7 @@ On the Mac it lives in a floating, translucent panel summoned with a hot-key. Sn
 | "Make the graph and editing panes public views" | Step 2 (DESIGN.md 2.1): `ScenarioGraph`, `ScenarioEditor`, `EventEditor`, `SlotEditor`, `FormulaEditorPane`; the graph handles its own wheel and pinch; `TimelineWheel`, `TimelineKeys`; the panel's settings under names of their own. From `feature/embeddable-kit`. |
 | "Add a Settings window" | Settings (UI.md 7), in groups on the left: General (login, dates, new scenarios), Appearance (theme, contrast, thicker lines, font, and one text size the whole panel grows with, DESIGN.md 2.1), Mouse and Trackpad (which wheels, speeds, reversing), Shortcuts, Notifications, Data Feeds (the live rates' interval), and Privacy and Security (downloaded scenarios wait for you before running scripts or fetching feeds). The opacity and blur are remembered. From `feature/settings-window`. |
 | "Let the panel's shortcuts be changed" | Settings' Shortcuts covers the panel's own keys (⌘K, ⌘I, ⌥⌘I, ⇧⌘C, text size; ⌘C, ⌘Z and ⌘, stay the Mac's) and the graph's (← →, ⇧← ⇧→, T, E, + −), in groups beside the ones from any app (UI.md 4.1, 7). `ShortcutSettings` matches key presses for `FloatingPanel` and `TimelineKeys`; the tooltips name the keys as they are. From `feature/panel-shortcuts`. |
+| "Begin the iPhone app" | The iPhone app in `Apps/iOS` (an Xcode project linking the package): one focused slot with chips, a readout, scrubbing with year ticks, pan and pinch, event chips, the other slots' lanes, the ask bar, and the Event, Slot and formula panes in sheets; the scenario list with New, Duplicate and Edit; Lend to Mac, which pairs with a Mac and lends `nl.parseEvent`, read by Apple Intelligence on a device and by rule in the simulator (UI.md 9, DESIGN.md 7). `EventReading` in `FutureCommands` holds the rule reader, a model's draft and its checks, and the prompt. From `claude/iphone-app-3137a0`. |
 | "Overlay slots on the focused graph" | ⌘-click and ⇧-click on chips and lanes draw other slots over the focused graph in their own colors, as Finder selects files; same-unit slots share the axis, others get their own scale. Changes of scale ease over a second (UI.md 2.4, 5.12). From `feature/overlay-slots`. |
 
 Milestones M0 and M1 from DESIGN.md section 16 are done. Of M2, App Intents and the command-line tool are done; the CoreMIDI adapter waits for the hardware. M3 is done, apart from sketching a whole curve for Drag the future, which waits for Apple Pencil (M5).
@@ -221,7 +222,13 @@ The Mac app, with scenarios saved as plain text (DESIGN.md, 15). The first launc
 - **The rest of M4** (DESIGN.md 16, 7), as agreed with the user on 2026-12-02:
   - Plain language in the add-event pane too, not only the command bar.
   - Remote models: a slot whose model runs on another device, with the same messages as plug-ins (`describe`, `start`, batched steps, `getState`/`setState`) over the connection `FutureRemote` already makes.
-  - The iPhone app, as a full editor of scenarios. It lends an Intel Mac its language model: the Mac borrows the iPhone (15 Pro or later) for `nl.parseEvent`, not the other way round. Needs an Xcode project for the iOS app and a real iPhone, since the simulator on an Intel Mac can't run Apple Intelligence.
+  - **The rest of the iPhone app** (begun: UI.md 9):
+    - Trying Apple Intelligence on a real iPhone 15 Pro or later. The simulator on an Intel Mac can't run it, so `AppleModelReader` has only been built, never run. Choosing the signing team (`DEVELOPMENT_TEAM` is empty in the project).
+    - Dictation is the keyboard's microphone; a button of its own would need the Speech framework.
+    - A completion list in the iOS formula editor, and Drag the future and the target card by touch.
+    - Readings import (the file picker and paste) and feed setup were built for the Mac's popovers; they open on the phone but haven't been tried there.
+    - Pausing lending gracefully: iOS suspends the app soon after it leaves the screen, so lending stops then and the Mac sees the phone go away.
+    - The iPad, widgets and the other system surfaces (UI.md 8, 10).
 - **Embedding, after step 3** (DESIGN.md 2.1): an example app built only on the public API; trimming the rest of the public surface (about 800 declarations in `FutureKit`); touch gestures for the graph on iOS; a high-contrast style.
 - **Drawing several outputs of a slot at once** (DESIGN.md 4.9): the results can carry them; no view asks yet.
 - **Fields in formulas and scripts** (DESIGN.md 4.10): only modules can declare them so far.
@@ -369,8 +376,13 @@ Problems known to be in the app now are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 - **Python:** `scripts/fetch-python.sh` downloads CPython into `Vendor/Python` (not in git). Without it, everything builds and Python slots pause. Re-run it on a new checkout, and whenever a build leaves Python out although the folder is there: Python's tests show as skipped, and the picker says "Python isn't included in this build".
 - **iOS:** `FutureScript` builds for iOS, and `etf-script` built for the simulator runs scripts inside it. The commands are in DESIGN.md 6.4.
+- **The iPhone app:** build it for the simulator with
+  `xcodebuild build -project Apps/iOS/EditTheFuture-iOS.xcodeproj -scheme EditTheFuture -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath <scratch>/dd`, then install and launch `<scratch>/dd/Build/Products/Debug-iphonesimulator/Edit The Future.app` (the iOS Simulator tool's `launch`, or `xcrun simctl install booted …`). The build resolves packages from the project's own `Package.resolved`, which holds swift-system at 1.6.6 (see Lessons).
+  - In the simulator, menus and sheets take about a second to appear, and a tap during the animation is lost. Take a screenshot before the next tap.
+  - A drag in the plot scrubs; below it (the axis, the events strip) it pans.
+  - The simulator reads plain language by rule ("Rules (simulator)"), so lending can be tried end to end on one Mac: open Lend to Mac in the simulator, then pair from the Mac app's Settings › Paired Devices, or from a terminal with `swift run etf-remote pair` (then `etf-remote ask "…"`). Paired with the Mac app by hand on 2026-12-02.
 - **Plug-ins:** tests write plug-ins in WebAssembly text and turn them into bytes with WasmKit's `wat2wasm` (`WasmTests`). FutureKit's tests don't link WAT, so `PluginFixture` assembles a small plug-in by hand. Store tests never set `ScriptPrograms.librariesFolder`, which every test in the process shares; they test plug-in slots through their files and templates instead.
-- **Remote:** `FutureRemoteTests` pairs and lends over in-memory channels, and once over TLS-PSK on loopback (`RemoteListener(loopbackOnly: true)`), which needs no permission and never leaves the Mac. Testing with a real iPhone waits for the iOS app.
+- **Remote:** `FutureRemoteTests` pairs and lends over in-memory channels, and once over TLS-PSK on loopback (`RemoteListener(loopbackOnly: true)`), which needs no permission and never leaves the Mac. `EventReadingTests` (in `FutureCommandsTests`) checks the rule reader, a model's draft against a scenario, and the prompt.
 - **Tests:** `swift test` runs about 700 tests in about 40 seconds (90 when the Mac is busy). Feed tests never touch the network: they answer from fixtures (`FakeTransport`, `QueuedTransport`) and keep sign-ins in memory.
 - **Exchange rates against the live sources:** `swift run etf-feed --rates GBP,EUR --since 2026-10-01` (the ECB, through Frankfurter), and `--live` with `--key` for Open Exchange Rates.
 - **Feeds against the live sources:** `swift run etf-feed --check` fetches the last 120 days of every ready-made feed that needs no key, and says which failed. In October 2026 all 45 worked, apart from NOAA's CO₂ server being down once.
@@ -400,6 +412,10 @@ Problems known to be in the app now are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - **Crash reports:** `~/Library/Logs/DiagnosticReports/EditTheFuture-*.ips`. Everything after the first line is JSON, and the faulting thread's frames are symbolicated.
 
 ## Lessons learned
+
+- **An Xcode project resolves the package on its own.** The iOS project picked swift-system 1.9.0, which WasmKit 0.2.2 doesn't build with: `Package.swift` limits it to below 1.7, but no target uses swift-system directly, so Xcode drops that limit. The project's own `Package.resolved` (in `project.xcworkspace/xcshareddata/swiftpm`, kept in git by an exception in `.gitignore`) holds it at 1.6.6. Drop both once WasmKit moves on.
+- **`package` access stops at the package.** The app's Xcode target is outside it, so anything the app's shell needs is `public`, and screens that need the store's `package` API (`PhoneScenarioView`) live in `FutureUI`, with the app passing in only closures (`PhoneActions`).
+- **iOS's menu picker ignores the style's fonts.** A `Picker` in a menu draws its label at the system size whatever `.font` says, so `FuturePicker` always uses its own menu label on iOS.
 
 - **Scoring on one cut-off is a lottery for models that carry on from the latest reading.** On noisy readings, how far the last reading before the cut-off was from the trend decides their score. With one cut-off, and then three, Steady change beat Trend line on test data that was a noisy straight line. Twelve projections (three fits, four starting points each) fixed it at little cost, since a projection is one run and a fit is dozens.
 - **Starting points matter more than the solver.** A trend line starting at zero, or an ordinary straight line through readings that grew tenfold, works out values at or below zero, which can't be compared with readings above zero as ratios; the solver then has nowhere to start. The Forecast models start from guesses made from the readings, weighted by size where misses are ratios.

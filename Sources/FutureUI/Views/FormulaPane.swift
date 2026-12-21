@@ -1,4 +1,3 @@
-#if os(macOS)
 import SwiftUI
 import FutureFormula
 import FutureScript
@@ -253,11 +252,11 @@ private struct InsertPalette: View {
         }
     }
 
-    private func chip(_ label: String, color: NSColor, help: String, action: @escaping () -> Void) -> some View {
+    private func chip(_ label: String, color: PlatformColor, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
                 .futureFont(11.5, design: .monospaced)
-                .foregroundStyle(Color(nsColor: color))
+                .foregroundStyle(Color(platform: color))
                 .padding(.horizontal, 7)
                 .scaledFrame(height: 22)
                 .background(Theme.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
@@ -343,11 +342,11 @@ private struct ScriptPalette: View {
         }
     }
 
-    private func chip(_ label: String, color: NSColor, help: String, action: @escaping () -> Void) -> some View {
+    private func chip(_ label: String, color: PlatformColor, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
                 .futureFont(11.5, design: .monospaced)
-                .foregroundStyle(Color(nsColor: color))
+                .foregroundStyle(Color(platform: color))
                 .padding(.horizontal, 7)
                 .scaledFrame(height: 22)
                 .background(Theme.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
@@ -421,5 +420,3 @@ struct ModuleNote: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
-
-#endif

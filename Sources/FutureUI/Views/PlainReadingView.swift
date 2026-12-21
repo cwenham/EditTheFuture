@@ -18,7 +18,7 @@ struct PlainReadingView: View {
             VStack(alignment: .leading, spacing: 3) {
                 switch reading.stage {
                 case .asking:
-                    Text("Asking a paired device to read “\(reading.text)”…")
+                    Text(Self.asking + " “\(reading.text)”…")
                         .futureFont(12).foregroundStyle(Theme.secondary)
                 case .ready(let summary, let explanation):
                     Text(summary).futureFont(13, weight: .medium)
@@ -64,9 +64,18 @@ struct PlainReadingView: View {
         }
     }
 
+    #if os(iOS)
+    /// The iPhone reads with its own model (docs/DESIGN.md, 7); the Mac asks a paired device.
+    static let asking = "Reading"
+    static let readHere = "Read on this iPhone"
+    #else
+    static let asking = "Asking a paired device to read"
+    static let readHere = "Read by a paired device"
+    #endif
+
     /// "Read by Ann's iPhone: every payday is read as every month."
     private func note(_ explanation: String?) -> String {
-        let by = reading.readBy.map { "Read by \($0)" } ?? "Read by a paired device"
+        let by = reading.readBy.map { "Read by \($0)" } ?? Self.readHere
         guard let explanation, !explanation.isEmpty else { return by + ". Nothing changes until you add it." }
         return by + ": " + explanation
     }

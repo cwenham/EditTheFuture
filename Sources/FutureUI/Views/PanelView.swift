@@ -213,7 +213,6 @@ struct PanelHeader: View {
     }
 }
 
-#if os(macOS)
 /// Asks before a scenario from elsewhere runs its scripts and fetches its feeds (docs/UI.md, 7).
 struct TrustBanner: View {
     let request: TrustRequest
@@ -244,6 +243,7 @@ struct TrustBanner: View {
     }
 }
 
+#if os(macOS)
 /// Lets the panel be moved by dragging its top bar, and only there.
 struct WindowDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { DragView() }
@@ -507,7 +507,9 @@ struct PanelFooter: View {
                             store.runCommandFromPanel()
                         }
                     }
+                    #if os(macOS)
                     .onExitCommand { store.dismissPlainReading() }
+                    #endif
                     .onChange(of: store.commandText) {
                         if let reading = store.plainReading,
                            reading.text != store.commandText.trimmingCharacters(in: .whitespacesAndNewlines) {

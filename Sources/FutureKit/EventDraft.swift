@@ -276,6 +276,7 @@ extension ScenarioStore {
                 let amount = rule.values["amount"].map(amountStyle(inSlotAt: draft.slotIndex, kind: rule.kind).full) ?? ""
                 say("Added \(EventDraft.title(forKind: rule.kind).lowercased()) of \(amount) \(Self.describe(rule.every)) from \(DateText.monthYear(rule.first)) to \(slot.title)")
             }
+            finishedEventEdit()
             return true
         }
     }

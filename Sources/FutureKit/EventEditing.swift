@@ -106,6 +106,7 @@ extension ScenarioStore {
             if built.sameAs(old) {
                 stopEditingEvent()
                 say("No changes to \(before)")
+                finishedEventEdit()
                 return true
             }
             guard changeEvent(id: old.id, inSlotAt: index, to: built) else {
@@ -122,6 +123,7 @@ extension ScenarioStore {
                     + "\(Self.describe(rule.every)) from \(DateText.monthYear(rule.first)) in \(title)")
             }
             stopEditingEvent()
+            finishedEventEdit()
             return true
         }
     }
@@ -161,6 +163,7 @@ extension ScenarioStore {
             }
         }
         stopEditingEvent()
+        finishedEventEdit()
     }
 
     /// Leaves the event as it is, and puts back what the pane held before it was clicked.

@@ -270,7 +270,11 @@ struct MouseSettingsPane: View {
                     .tag(mode)
                 }
             }
+            #if os(macOS)
             .pickerStyle(.radioGroup)
+            #else
+            .pickerStyle(.inline)
+            #endif
             .labelsHidden()
 
             if wheel.mode == .automatic {

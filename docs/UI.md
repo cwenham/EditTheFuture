@@ -582,12 +582,28 @@ Groups still to come: Controllers and devices, and Plug-ins.
 
 ## 9. iPhone app
 
-- **Top:** one focused slot, with slot chips across the top.
-- **Readout:** a large readout at the cursor (date, value, band).
-- **Graph:** scrub with a finger; haptic ticks at each year.
-- **Below the graph:** event chips for the focused slot, then a list of the other slots with sparklines and values at the cursor.
-- **Ask bar:** at the bottom, with dictation. Adding an event opens a sheet with the same form as the Mac popover.
-- **Lend to Mac:** a full-screen state that keeps the app awake while serving the paired Mac. Designed for StandBy on a charger (DESIGN.md, section 7).
+A full editor of scenarios, not a viewer: the Mac's panes, laid out for one hand. Its code is in `Apps/iOS` (the app's shell) and `FutureUI` (`PhoneView.swift`, `PhoneScenarios.swift`), and it reuses the Mac's editors.
+
+- **Header:** the scenario's name (tap for the scenario list), undo, redo, and a "…" menu with the focused slot's settings, Edit Formula (or Script), and Lend to Mac.
+- **Slot chips** across the top, numbered as on the Mac, with an empty chip for the next free slot. A chip's menu has the same choices as a lane's on the Mac.
+- **Readout:** a large readout at the cursor: date, value, and where the value came from (model, reading, a band). "Now" puts the cursor back on today.
+- **Graph:** the Mac's focused graph, in a compact layout (a narrow label column and no value column).
+  - A finger in the plot scrubs the cursor, with a haptic tick at each year.
+  - A drag on the axis or the events strip pans; a pinch zooms.
+  - Tapping a diamond opens its event for editing.
+- **Event chips:** "+ Event", then a chip for each of the focused slot's own events in view (generated ones are left out). Tapping a chip edits it.
+- **Other slots:** a list of lanes with sparklines and their values at the cursor. Tapping one focuses it.
+- **Ask bar** at the bottom: the Mac footer's plain-language field. Dictation is the keyboard's microphone. Readings use this iPhone's model where it has one (section 7 of DESIGN.md), and the result shows above the field as the Mac's does.
+- **Sheets:** the Mac's side panes, each in a sheet with Done:
+  - the Event tab (half height, growing to full), which closes once the event is added, saved or deleted;
+  - the Slot tab, whose "Edit formula…" opens the formula editor inside the sheet, with Back to the slot;
+  - the formula editor: a monospaced text view with the Mac's highlighting and its diagnoses underlined, and the function chips. There's no completion list yet.
+- **Scenarios:** the list of scenarios in the app's Documents folder (visible in Files, under On My iPhone › Edit The Future › Scenarios), with New, Duplicate and Edit, each opening the Mac's scenario form. Scripts and feeds wait for "Allow Scripts and Feeds", as on the Mac. Python isn't offered on iOS.
+- **Lend to Mac:** a full-screen state that keeps the phone awake while it serves paired Macs, made for StandBy on a charger (DESIGN.md, section 7).
+  - Its heading says what's happening: "Pair with a Mac", "Lending", or "Nothing to lend" with the reason Apple Intelligence isn't available.
+  - "Pair with a Mac" waits for a Mac's request. The request shows the six-digit code the Mac also shows, with Allow and Don't Allow.
+  - Below: the paired Macs, each with Forget… (asked first), and the last 20 readings done for them.
+  - The phone lends whenever the app is open with a Mac paired, not only on this screen. iOS stops it soon after the app leaves the screen.
 
 ## 10. iPhone and iPad system surfaces
 

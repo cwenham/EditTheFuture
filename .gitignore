@@ -7,3 +7,7 @@ DerivedData/
 *.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 Package.resolved
 /Vendor
+# The iOS app's lock file is kept: Xcode drops Package.swift's swift-system range (no target uses it),
+# so this is what holds swift-system below 1.7 for WasmKit 0.2.2.
+!Apps/iOS/EditTheFuture-iOS.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+!Apps/iOS/EditTheFuture-iOS.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved

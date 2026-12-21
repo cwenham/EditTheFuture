@@ -46,9 +46,11 @@ struct AddEventPane: View {
                         .futureFont(11, weight: .semibold)
                         .foregroundStyle(Theme.proposal)
                 } else {
+                    #if os(macOS)
                     Text("1–8 or click a lane to change")
                         .futureFont(11)
                         .foregroundStyle(Theme.secondary)
+                    #endif
                 }
             }
 
@@ -167,8 +169,13 @@ struct AddEventPane: View {
     }
 
     private var dateHint: String {
+        #if os(iOS)
+        if isEditing { return "Change the date to move it" }
+        return store.eventDateIsNow ? "Or scrub the graph to the date first" : "At the cursor · Now resets it"
+        #else
         if isEditing { return "Click the graph to move it" }
         return store.eventDateIsNow ? "Click the graph to pick another date" : "Picked on the graph · Now resets it"
+        #endif
     }
 
     /// "Now 0.045", from the latest results, or an example until they arrive.
