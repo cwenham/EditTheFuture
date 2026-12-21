@@ -12,8 +12,8 @@ public enum ModelKind: Hashable, Sendable {
     case script(ScriptLanguage)
     /// A simulation written in Swift and built into the app (docs/DESIGN.md, 6.5).
     case module(ModuleReference)
-    /// A WebAssembly or native plug-in. Planned.
-    case plugin
+    /// A WebAssembly plug-in from the `wasm` library folder, by its file name (docs/DESIGN.md, 6.6).
+    case plugin(String)
     /// A model on a server or a paired device. Planned.
     case remote
 
@@ -101,6 +101,20 @@ public struct ModelTemplate: Identifiable, Hashable, Sendable {
         trigger = info.trigger
     }
 
+    /// A plug-in as the picker lists it, with what it says about itself.
+    init(plugin file: String, model: ScriptModel) {
+        let info = model.program.pluginInfo
+        let stem = String(file.dropLast(".wasm".count))
+        let descriptor = model.descriptor
+        let shows = info.shows.flatMap { descriptor.variable(named: $0) != nil ? $0 : nil }
+            ?? ModelKind.plugin(file).usualVariable(of: descriptor, in: .builtIn)
+        let slotName = info.slotName.flatMap { $0.isEmpty ? nil : $0 }
+            ?? stem.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+        self.init(id: "plugin:" + file, name: info.name ?? stem, category: .plugins, kind: .plugin(file),
+                  summary: info.summary ?? "WebAssembly plug-in \(file)", slotName: slotName.isEmpty ? "Plugin" : slotName, formula: "",
+                  variable: shows, format: ValueFormat(descriptor.variable(named: shows)?.quantity))
+    }
+
     /// What a slot's model is called when it starts from this template: blank ones are the slot's own.
     package var slotModelName: String {
         guard category == .blank else { return name }
@@ -115,6 +129,15 @@ public struct ModelTemplate: Identifiable, Hashable, Sendable {
 public enum ModelLibrary {
     /// The app's: the models below, the forecasts and the built-in simulation modules.
     public static let all: [ModelTemplate] = templates(modules: .app)
+
+    /// A template for each plug-in in the `wasm` library folder that loads, named as it describes
+    /// itself (docs/DESIGN.md, 6.6). It reads and loads files, so call it off the main thread.
+    public static func pluginTemplates() -> [ModelTemplate] {
+        ScriptPrograms.pluginFiles().compactMap { file in
+            guard let model = try? ScriptModel(file, language: .wasm) else { return nil }
+            return ModelTemplate(plugin: file, model: model)
+        }
+    }
 
     /// The models below and the forecasts, with a template for each module in `modules`: what the
     /// model picker offers (`ScenarioConfiguration.templates`).

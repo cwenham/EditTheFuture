@@ -38,14 +38,17 @@ public enum Theme {
 /// (`FutureStyle.Fonts.layoutScale`); views read it from the environment as `\.timelineLayout`.
 struct TimelineLayout: Equatable, Sendable {
     var scale: CGFloat = 1
+    /// For a phone (docs/UI.md, 9): narrow value labels, and no readout column beside the graph,
+    /// since the phone shows its readout above it.
+    var compact = false
 
     /// The layout at the standard text size.
     static let standard = TimelineLayout()
 
     private func scaled(_ length: CGFloat) -> CGFloat { (length * scale).rounded() }
 
-    var labelWidth: CGFloat { scaled(150) }
-    var valueWidth: CGFloat { scaled(120) }
+    var labelWidth: CGFloat { scaled(compact ? 52 : 150) }
+    var valueWidth: CGFloat { compact ? 0 : scaled(120) }
     var gap: CGFloat { 10 }
     var focusHeight: CGFloat { 300 }
     var axisHeight: CGFloat { scaled(22) }
@@ -58,7 +61,7 @@ struct TimelineLayout: Equatable, Sendable {
     var minimumFocusHeight: CGFloat { 160 }
 
     func plotWidth(forTotal width: CGFloat) -> CGFloat {
-        max(120, width - labelWidth - valueWidth - 2 * gap)
+        max(120, width - labelWidth - valueWidth - (compact ? 1 : 2) * gap)
     }
 
     /// Height of everything under the focused graph: axis, events, divider and lanes. A graph

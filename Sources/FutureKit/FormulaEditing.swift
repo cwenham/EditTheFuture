@@ -62,8 +62,8 @@ extension ScenarioStore {
 
     /// Checks the slot's draft (or formula) now and previews it. Typing does this after a pause.
     public func updateFormulaCheck(forSlotAt index: Int) {
-        // A module has no text to check (docs/DESIGN.md, 6.5).
-        guard isSlot(index), configs[index].kind.moduleText == nil else { return }
+        // A module or plug-in has no text to check (docs/DESIGN.md, 6.5, 6.6).
+        guard isSlot(index), configs[index].kind.moduleText == nil, configs[index].kind.pluginFile == nil else { return }
         let id = configs[index].id
         let text = formulaText(forSlotAt: index)
         let check = checkFormula(text, forSlotAt: index)

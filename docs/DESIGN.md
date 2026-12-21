@@ -48,7 +48,8 @@ Begun in November 2026. The engine and the graph are meant to be used by other a
 |---|---|
 | `ScenarioGraph(store:parts:interactive:wheel:drawsBackground:)` | The focused graph with its time axis, and optionally its title, the events strip and the lanes (`Parts`). The cursor follows the pointer. Interactive, clicks pick dates and events, set targets and select slots; read-only, they don't. |
 | `ScenarioEditor(store:)` | The side pane's tabs (Event, Slot, Formula) and what they show, with Drag the future's card while a target is set. |
-| `EventEditor`, `SlotEditor`, `FormulaEditorPane` (Mac) | One tab each, with its own popovers and sheets. Each has a `minimumWidth`. |
+| `EventEditor`, `SlotEditor`, `FormulaEditorPane` | One tab each, with its own popovers and sheets. Each has a `minimumWidth`. On iOS the formula editor is a `UITextView` with the same highlighting (`FormulaEditorTouch.swift`). |
+| `PhoneScenarioView(store:actions:)`, `PhoneScenarioList` | The iPhone app's screen and its scenario list (UI.md, 9). The graph in it is drawn in a compact layout (`\.compactTimeline`). |
 | `PanelView(store:actions:wheel:)` | The whole panel, as the app shows it. |
 
 **Moving through time.** A graph takes the wheel, the trackpad and pinches over itself, wherever it's placed: a view behind it watches the window's events and takes those inside its bounds (SwiftUI has no wheel events on macOS 14), and never takes clicks. Elsewhere the wheel scrolls what's under the pointer, as before. `TimelineWheel` holds whether the mouse has a horizontal wheel: found the first time one turns (`.automatic`), or chosen (`.twoWheels`, `.oneWheel`). Graphs given the same one agree; the app's remembers both in its defaults, and its Settings window changes them (UI.md, 7). `TimelineKeys.handle(_:store:)` answers the graph's keys (docs/UI.md, 4.1) for an app to call from its own key handling, as the panel does for keys no text field took.
@@ -344,7 +345,7 @@ Hosts:
 1. **Built-in Swift models**: simulation modules (6.5), each in a folder of its own, built against a small contract and conforming to `TimelineModel` through it.
 2. **Formula models**: typed into the UI (6.2).
 3. **Scripts**: Lua and Python, typed into the UI too (6.4).
-4. **WebAssembly**: the main cross-platform plug-in format. Run in WasmKit, a WebAssembly runtime written in Swift that ships with the Swift 6.2 toolchain. Sandboxed by default (no file or network access unless granted). Plug-ins can be written in Swift, Rust, C or anything else that compiles to WebAssembly. Interpreted, so slower than native. For heavy plug-ins on iOS, a hidden WKWebView offers JIT-compiled WebAssembly.
+4. **WebAssembly**: the main cross-platform plug-in format (6.6). Run in WasmKit, a WebAssembly runtime written in Swift, pinned at 0.2.2. Sandboxed: no files, clock or network, a capped memory, and fuel that stops endless loops. Plug-ins can be written in Swift, Rust, C or anything else that compiles to WebAssembly. Interpreted, so slower than native. For heavy plug-ins on iOS, a hidden WKWebView offers JIT-compiled WebAssembly.
 5. **Native binaries (Mac only)**: out-of-process via ExtensionKit or an XPC service, so a crashing plug-in can't take the app down.
 6. **Remote hosts**: a server, or a paired device (section 7), using the same messages over the network.
 7. **FMUs (later, Mac)**: imported through the same interface.
@@ -674,17 +675,94 @@ A slot that names a module the app hasn't got, or a newer version than the app h
 4. **A sky map** and **the Internet worm** are done (9.6, above), with settled models (4.11), zooming in to an hour (UI.md, 2.5), and new slots beginning at the cursor (triggers, above). Worms that follow networks are later.
 5. Moving scripts' own file lookups (the Libraries folder, Python's home) behind the same kind of interface.
 
+### 6.6 WebAssembly plug-ins
+
+Begun in December 2026, the first part of M4. A plug-in is a model built outside the app, in C, Rust, Swift, Zig or anything else that compiles to WebAssembly, and dropped into the app as a `.wasm` file. It runs in [WasmKit](https://github.com/swiftwasm/WasmKit), a WebAssembly interpreter written in Swift.
+
+**Which WasmKit.** Version 0.2.2, pinned exactly. Later releases need Swift 6.3 and macOS 15; this package builds with Swift 6.2 and targets macOS 14. WasmKit 0.2.2 doesn't build against swift-system 1.7 or later, so `Package.swift` holds swift-system below 1.7. When the toolchain moves to Swift 6.3, move to the newest WasmKit and drop that pin. Xcode's toolchain doesn't include WasmKit (swift.org's does), so it's the package's first dependency from outside.
+
+**A third runtime, not a new kind of model.** A plug-in runs behind the same `ScriptRuntime` interface as Lua and Python (`WasmRuntime`, in `FutureScript`), and is a `ScriptModel` with the language `.wasm`. So everything scripts get, plug-ins get the same way: the app keeps the state as numbers (6.4), `set` events change parameters, readings correct values (4.6) and record what they replaced (8.4), Refit and Predict work, and results are cached. The model's "source" is the plug-in's file name.
+
+**Where plug-ins live.** In the `wasm` folder of the app's Libraries folder (6.4), beside `lua` and `python`. A slot names its plug-in in `scenario.md`, and, like a module's, has no block (15.2):
+
+```markdown
+## 3. Growth [Logistic growth, plugin: growth.wasm, shows: population]
+```
+
+The model picker's Plug-ins category lists every plug-in in that folder, named as it describes itself (UI.md, 5.7). A slot whose plug-in isn't there is paused, and says where to put it. An app that keeps plug-ins its own way builds one from its bytes: `ScriptProgram(plugin:name:)`, then `ScriptModel(program:)`.
+
+**The interface (version 1).** A plug-in exports its `memory` and these functions:
+
+| Export | Signature | What it does |
+|---|---|---|
+| `etf_abi` | `() -> i32` | Returns 1, the version of the interface. |
+| `etf_buffer` | `(size) -> i32` | Returns a place in its memory with room for `size` bytes. The app writes each call's numbers there. |
+| `etf_describe` | `() -> i64` | Its declarations as UTF-8 JSON: the place in the high 32 bits, the length in the low 32. |
+| `etf_step` | `(buffer, state, inputs, events) -> i32` | Runs one step. Returns how many events it sent, or a negative number when it failed. |
+| `etf_start` | the same | Optional. Adjusts the starting state. |
+| `etf_emitted` | `() -> i64` | The events the last step sent, as JSON, placed as `etf_describe`'s. |
+| `etf_error` | `() -> i64` | Optional. Why the last call failed, as text, shown in the slot. |
+
+- **The description** is the same JSON the script preludes report (`ScriptDescription`): `every`, `timeunit`, `params`, `vars` (with `isInit` for starting values), `inputs`, `emits` and `handlers`, each value with `label`, `min`, `max`, `by`, `as` and `fit` as a script's. A plug-in also says `stochastic` (whether it uses the seed), and, for the picker, `name`, `summary`, `slot` (a new slot's name) and `shows`.
+- **Each call:** at the buffer, the app writes the state (parameters, then state variables and outputs, as f64s), then the inputs, then 8 numbers of time (the step's index, the fractional year, month, day, day of the year, days since the start, `dt` in the time unit, and the step's random seed as an f64's bits), then the events as JSON: `[{"kind": "deposit", "slot": null, "date": "2031-06-01", "values": {"amount": 500}}]`, with values that aren't finite as `null`. The plug-in changes the state where it lies.
+- **Events it sends** are JSON too: `[{"kind": "Crowded", "values": {"share": 0.9}}]`.
+- **The only import** a plug-in may have is `etf.log(place, length)`, for text in its log. A plug-in built for WASI, or asking for anything else, is turned away with a message saying what it asked for. No files, clock or network: everything comes through its calls, which keeps it reproducible and inside App Store guideline 4.7.2.
+
+**Guard rails.**
+- **Fuel.** WasmKit 0.2 can't interrupt a call, so the app adds a counter to each plug-in as it loads (`WasmFuel`): a new global, exported as `etf_fuel`, that the start of every function and every loop takes one from, trapping at zero. The app fills it before each call: 50 million by default (`ScriptLimits.pluginFuel`), a second or two of work. A plug-in that loops or recurses for ever stops with "took too long", and stops at the same place on every machine, since it counts work rather than time. Its `start` function, if it has one, runs on the same fuel while loading.
+- **Memory** is capped at the scripts' limit, 64 MB (`ScriptLimits.memory`). Past it, `memory.grow` fails as WebAssembly says it should, with -1, and a plug-in that asks for more to begin with doesn't load.
+- **Every place** a plug-in hands back (its buffer, its description, its events) is checked against its memory's size before the app reads or writes there.
+- **One call at a time.** WasmKit's instances aren't thread-safe, so each loaded plug-in has a lock, as scripts do. Slots built from the same file share one loaded plug-in.
+
+**Trying one.** `Examples/plugins/growth.wat` is a plug-in written by hand in WebAssembly text, with comments on each part of the interface. `swift run etf-script Examples/plugins/growth.wat` runs it, and `--save <Libraries>/wasm/growth.wasm` saves it where the app finds it. (`etf-script` reads WebAssembly text for trying plug-ins without a compiler; the app reads only `.wasm`.)
+
+**Building plug-ins.** Not yet tried here: this Mac has no compiler that targets WebAssembly (Apple's clang has no `wasm32` target). With LLVM's own clang or wasi-sdk, a C plug-in would be built with `--target=wasm32 -nostdlib -Wl,--no-entry -Wl,--export-dynamic`, or Rust's `wasm32-unknown-unknown` target, or swift.org's toolchain with the Embedded Swift WebAssembly SDK. A small C header and a Rust crate for the interface are next.
+
+**Later:**
+- Speed: WasmKit interprets. For heavy plug-ins on iOS, a hidden WKWebView compiles WebAssembly (6.1). Measure first.
+- Plug-ins kept inside a scenario's folder, so a shared scenario brings its plug-ins. They'd follow the same trust rule as scripts in a downloaded scenario (13).
+- Several steps per call (5.6), which the remote-host protocol will want too.
+- Inputs and fields (4.10) from plug-ins.
+
 ## 7. Capability borrowing (paired devices)
 
 Some capabilities exist only on some devices. Apple's on-device language model (the Foundation Models framework) needs Apple Intelligence: Apple silicon Macs, and iPhones from the 15 Pro onwards. An Intel Mac can't run it, and an iMac Pro can't upgrade to macOS 26 anyway.
 
-Paired devices can lend capabilities to each other over the same message protocol as remote models:
+So borrowing mostly runs from the phone to the Mac: an Intel Mac running Edit The Future borrows a paired iPhone 15 Pro or later to read events typed in plain language. The iPhone app is also a full editor of scenarios in its own right (M4).
 
-1. **Discovery**: Bonjour on the local network. Requires the Local Network permission prompt on iOS (`NSLocalNetworkUsageDescription` and `NSBonjourServices`).
-2. **Pairing**: a one-time code shown on one device and typed on the other. A key derived from it secures the connection with TLS-PSK (supported by Network.framework). Each device stores the other's identity, and pairings can be revoked.
-3. **Capabilities are advertised and requested individually**, for example `nl.parseEvent`, `nl.parseFormula`, `readings.health`. Each one has its own permission.
-4. **Natural-language example**: the Mac sends "extra $500 every payday from March" along with the scenario's slot names, variables and parameters. The iPhone runs a `LanguageModelSession` with guided generation into an `EventDraft` type, then returns structured JSON. The Mac shows a preview and nothing changes until the user confirms.
-5. **Constraint**: iOS suspends apps soon after they leave the screen, so the phone app has to be open to serve requests. A phone on a charger in StandBy works well. The Mac shows whether the lender is reachable.
+The device that has a capability is the **lender**; the one that uses it is the **borrower**. The borrower connects to the lender. The protocol is in `FutureRemote` (begun December 2026, M4), which depends only on `FutureCommands` and Apple's frameworks (CryptoKit, Network, Security). It works on the local network only.
+
+1. **Discovery**: Bonjour. A lender advertises `_etf-lend._tcp` while it lends, and `_etf-pair._tcp` only while the person has asked it to pair. `RemoteBrowser` finds either. iOS needs the Local Network prompt (`NSLocalNetworkUsageDescription`, and both services in `NSBonjourServices`).
+2. **Pairing** (`Pairing`), over plain TCP on the pairing service, like Bluetooth's numeric comparison:
+   1. The borrower sends its identity and a commitment: the hash of a one-time Curve25519 public key and a nonce.
+   2. The lender answers with its identity, its own one-time public key and nonce.
+   3. The borrower reveals its key and nonce; the lender checks them against the commitment.
+   4. Both work out a six-digit code from the hash of everything sent. The lender shows it and asks whether to allow the borrower; the person types it on the borrower.
+   5. HKDF gives the pairing key and a confirmation key from the key exchange. Each side proves it has the same key with an HMAC, and both keep the pairing key.
+
+   Someone listening learns nothing: the key comes from the key exchange, not the code. Someone in the middle has to make both devices show the same code, and the commitment stops them choosing a key that does, so they have one chance in a million, and a failed try shows. (An earlier plan used the code itself to agree a key; a recording of that could be cracked offline in seconds, so it was dropped.)
+3. **Keeping pairings**: `KeychainPairingStore` keeps each pairing as a generic password (service `com.editthefuture.pairing`): the 256-bit key as the secret, the other device and what's lent to it as the item's attributes, on this device only (`AfterFirstUnlockThisDeviceOnly`, never iCloud). It also keeps this device's own identity, a UUID and a name. Revoking removes the item, and the other device can't connect again without pairing. Tests use `MemoryPairingStore`.
+4. **Connecting**: TLS 1.2 with a pre-shared key (`TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256`, through Network.framework), the key being the pairing's and its identity the borrower's UUID, so the lender finds the right key for each borrower. ECDHE gives each connection its own keys. Inside TLS, the borrower says hello, the lender sends a nonce, and the borrower answers with an HMAC of it and both devices' identities under the pairing key, before the lender says what it lends (`RemoteConnection.open`, `RemoteLender.serve`).
+5. **Messages**: each is a 4-byte length, then JSON through `Wire` (so infinite and NaN numbers survive), at most 1 MB. Calls carry an id, so several can wait at once; each has a time limit (60 seconds by default, since a language model can be slow), and a lender that goes away fails the calls waiting on it.
+6. **Capabilities are lent one by one**, each to each borrower: `nl.parseEvent` now; later `nl.parseFormula`, `readings.health` and others. A borrower gets what the lender offers and has granted it. The lender checks again on every call, so ungranting or revoking takes effect at once.
+7. **Natural-language example** (`ParseEventRequest`): the Mac sends "extra $500 every payday from March" with an `EventContext` (today's date, the focused slot, and each slot's name, title, currency, parameters and the events it takes). The lender runs a `LanguageModelSession` with guided generation and returns a `ParsedEvent`: an `EventRequest` (the same type the command vocabulary uses, 10.1) and a sentence on how it read the text. The Mac shows a preview and nothing changes until the person confirms.
+8. **Constraint**: iOS suspends apps soon after they leave the screen, so the phone app has to be open to lend. A phone on a charger in StandBy works well. The Mac shows whether the lender is reachable.
+
+**Tests** run pairing and lending over a pair of in-memory channels (`MemoryChannel`), including someone in the middle, a borrower that changes its key, revoking, time limits and a lender going away, and once over TLS-PSK on loopback (`RemoteListener(loopbackOnly: true)`). None touches the network beyond this machine.
+
+**The Mac's side** (`feature/mac-borrowing`): `PairedDevices` in the app keeps the pairings and finds lenders with Bonjour (`LenderDirectory`) once there are any, so the Local Network prompt waits until the person pairs. `RemoteBorrower` keeps a connection to each lender, opened when first needed and again after it drops, and is the store's `EventReader`. The reader is defined in `FutureCommands` with `EventContext` and `ParsedEvent`, so `FutureKit` asks for a reading without knowing who gives it. Text the command bar doesn't understand goes to the reader, and the store keeps the answer as a `PlainReading` until the person adds it (`addPlainReading`, which goes through `addEvent`, the same checks as Shortcuts and the etf tool) or lets it go (UI.md 4.1, 7).
+
+**Trying it without an iPhone:** `swift run etf-remote lend` is a stand-in lender on the same Mac, under its own Keychain service so its pairings stay apart from the app's. It pairs with any Mac that asks, showing the code in the terminal and asking y/n, and reads by rule: an amount, in or out, how often ("payday" as monthly), and from when. `etf-remote list` and `forget` show and clear its pairings. It stands in for the Mac's side too, to try a lender such as the iPhone app from a terminal: `etf-remote pair` finds a device waiting to pair and asks for the code it shows, and `etf-remote ask "500 monthly from march"` has a paired lender read the text against the built-in scenario's slots.
+
+**The iPhone's side** (`Apps/iOS`, begun December 2026): an Xcode project (`EditTheFuture-iOS.xcodeproj`) for the app's shell, linking the package's libraries; the screens are in `FutureUI` (UI.md, 9).
+- **Reading:** `PhoneReaders.choose()` picks who reads plain language. Where `SystemLanguageModel.default` is available (iOS 26, Apple Intelligence on), `AppleModelReader` runs a `LanguageModelSession` with guided generation into `GeneratedEvent`, with instructions from `EventReadingPrompt` (the slots by name and title, what each takes, today's date) and temperature 0. In the simulator, which can't run the model on an Intel Mac, a `RuleEventReader` reads instead, so lending can be tried. On a phone without Apple Intelligence nothing reads, the lending screen says why, and `nl.parseEvent` isn't offered.
+- **Checking the answer:** the model fills in plain fields (`EventReadingDraft`, in `FutureCommands`), and `parsedEvent(in:)` matches the slot and value names to the scenario's (ignoring case and accents), checks the kind against what the slot takes, the date, the repeat and `isWellFormed`, and refuses with a reason otherwise. So a model's mistakes come back as words, never as a malformed event.
+- **Lending** (`Lending`): while the app is active and a Mac is paired, a `RemoteListener` serves a `RemoteLender` with the pairings in `KeychainPairingStore`. Pairing (`pairOnce`) runs only while the person waits on the Lend to Mac screen, which shows the code with Allow and Don't Allow. The same reader serves the phone's own ask bar.
+- **Saving:** scenarios are folders in the app's Documents (visible in Files). The app saves when it leaves the screen, and checks the file again when it comes back.
+
+**Not done yet:**
+- Trying Apple's model on a real iPhone: so far only the rule reader has served a Mac.
+- Remote models: a slot whose model runs on another device, with the same messages as plug-ins (`describe`, `start`, batched steps, state). The connection, pairing and permissions above are what it will use.
 
 Providers for natural-language features, in order of preference: on-device Foundation Models (Apple silicon Mac, iPhone, iPad), a borrowed paired device, a local model, then an opt-in cloud API.
 
@@ -1060,11 +1138,11 @@ The goal is to open the app up in every reasonable and secure way. The rules:
 
    Any web page can open an `etf://` link, so links can navigate but can't edit data or overwrite the clipboard without confirmation. Plug-ins can never be installed from a URL.
 2. **The etf tool:** the app listens on a private Unix socket (10.3): the file is readable and writable only by the user, in a folder only the user can open. Before reading anything, it checks the caller's code signature against its audit token from the kernel (`CallerCheck`): code signed by the app's team, or, in an ad-hoc build without a team, only the exact `etf` inside this app, by its code hash. Requests that are too large, unreadable or out of range are answered with why and never run. A caller that hangs up gets nothing. Without the tool in the bundle (as with `swift run`), the app doesn't listen.
-3. **Network:** nothing listens. The app connects out only to paired devices and to the sources of a scenario's feeds (15.8).
-   - Paired devices: explicit pairing, TLS-PSK, permissions per capability, revocable. No anonymous HTTP server.
+3. **Network:** the Mac app listens for nothing. It connects out only to paired devices and to the sources of a scenario's feeds (15.8). A device that lends (7) listens on the local network while it lends.
+   - Paired devices: explicit pairing checked by a code on both screens, TLS-PSK with a key kept in the Keychain on that device only, a proof of the key on every connection, permissions per capability checked on every call, revocable. Pairing listens only while the person has asked it to. No anonymous HTTP server.
    - Feeds fetch data (CSV and JSON), never code. Answers are capped at 64 MB, and requests have time limits. Cookies and caches aren't kept.
    - **Sign-ins** for feeds (API keys, tokens, usernames and passwords) are kept in the Keychain, never in `scenario.md`, which names a sign-in only by its name. Each sign-in is tied to the hosts it was saved for, and is sent only to them, only over HTTPS, and never through a redirect to another host. So a scenario from someone else can't send your key anywhere else, even by naming it (`credential: fred` on a feed at their own address).
-4. **Plug-ins** are sandboxed: WebAssembly gets no file or network access by default, and native plug-ins run in a separate sandboxed process. Data reaches a plug-in only through connections the user created.
+4. **Plug-ins** are sandboxed: WebAssembly plug-ins import nothing but a log, so they get no files, clock or network; their memory is capped, and fuel stops endless loops (6.6). Native plug-ins will run in a separate sandboxed process. Data reaches a plug-in only through connections the user created.
 5. **Scripts** are the user's own code, so they run in the app's process with guard rails: time and memory limits, Lua without its `os`, `io` and `debug` libraries, and audit hooks that keep Python off the network and from writing files (6.4).
 6. **Hardware** can send only commands from the vocabulary. Destructive edits (delete) always need on-screen confirmation.
 7. **Siri and Shortcuts** go through App Intents, which have system-level consent. Editing intents ask for confirmation.
@@ -1183,7 +1261,7 @@ select ts as date, temp_c as temp from readings where sensor = 'kitchen'
 | Part | How it's written |
 |---|---|
 | The scenario | The first heading: the scenario's name, then its settings in brackets. `start` is required. `seed` defaults to the engine's own. `currency` (`GBP`, `EUR`) is what its money is in, and defaults to US dollars. `rates` (`ecb`, `openexchangerates` or `none`) is where exchange rates come from, and defaults to `ecb`; `numbers` (`point-comma` and others) is how numbers are written, and defaults to each currency's own (5.11). |
-| A slot | A second-level heading: the slot's position, its name, then its settings in brackets. Positions 1–8 are the first bank (5.8); later banks aren't built yet. A missing number is an empty slot. The first setting in the brackets is the model's name, as the library calls it; it's left out for a model of the slot's own. Then `module` (a simulation module built into the app and its version, `epidemic@1`; 6.5), `shows` (the variable the graph draws), `as` (`number`, `percent`, `currency` or `temperature`), `currency` (a currency of the slot's own) and `color` (hex). Without `shows` the graph draws the model's first output, without `as` it uses that variable's own `as`, and without `currency` it uses the scenario's. |
+| A slot | A second-level heading: the slot's position, its name, then its settings in brackets. Positions 1–8 are the first bank (5.8); later banks aren't built yet. A missing number is an empty slot. The first setting in the brackets is the model's name, as the library calls it; it's left out for a model of the slot's own. Then `module` (a simulation module built into the app and its version, `epidemic@1`; 6.5), `plugin` (a WebAssembly plug-in's file name in the Libraries' `wasm` folder, `growth.wasm`; 6.6), `shows` (the variable the graph draws), `as` (`number`, `percent`, `currency` or `temperature`), `currency` (a currency of the slot's own) and `color` (hex). Without `shows` the graph draws the model's first output, without `as` it uses that variable's own `as`, and without `currency` it uses the scenario's. |
 | The model | The first fenced block in a model's language in the slot's section (not under Readings), exactly as the Formula tab shows it. The block's language gives the kind: `etf` for a formula (6.2), `lua` or `python` for a script (6.4). A part such as Values ends where the model's block starts. A slot with a `module` has no block; one there is kept as written, but not used, and changing a slot to a module takes its block away. |
 | The slot's own values | `### Values`: one `- name: value` line for each parameter or starting value that differs from the model's default (6.2). |
 | Events | `### Events`: one line per event or recurring rule. |
@@ -1376,7 +1454,7 @@ Sources left out: Stooq now checks for a browser before its downloads; CMU Delph
 | Scripts | Lua and Python models (6.4). Done in October 2026, between M1 and M2. |
 | M2 | CoreMIDI adapter and hardware prototype profile; App Intents (Shortcuts, Spotlight, Siri); the command-line tool. App Intents and the `etf` tool are done (10.3, 10.4), the tool through a local socket rather than XPC. The CoreMIDI adapter waits for the hardware. |
 | M3 | Drag the future UI; readings import; drift alerts. All done in November 2026, with feeds, direct-insertion assimilation, Refit, Predict with and the automatic pick (15.8, 4.6, 8.4, 8.2, 14, 8.1). Sketching a whole curve (8.1) is left for M5, with Apple Pencil. |
-| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events |
+| M4 | WebAssembly host; remote-host protocol; iPhone app with capability borrowing for natural-language events. Begun in December 2026: the WebAssembly host is done (6.6). The remote-host protocol is begun (7): on the local network only, with Bonjour, pairing checked by a six-digit code, keys in the Keychain, TLS-PSK and capabilities lent one by one. The Mac pairs in Settings and sends plain language it can't read to a paired device, with a preview. The iPhone app is begun: a full editor of scenarios that lends a paired Mac its language model (Apple Intelligence on a device, rules in the simulator). Next: trying it on a real iPhone, then remote models. |
 | M5 | iPad with Apple Pencil curve sketching; widgets and Control Center controls; CloudKit sync |
 | Later | Ensembles and fan charts; FMU import; ExtensionKit plug-ins on Mac; custom Bluetooth LE service |
 
@@ -1422,7 +1500,7 @@ Package.swift
 Sources/
   FutureEngine/      time grids, CivilDate, events, variables, TimelineModel, fields, Scenario (coordinator, parallel groups), wiring checks, goal seek, fitting (misses, slot copies, least squares, Refit), drift checks
   FutureFormula/     formula language: lexer, parser, analysis, resolution to arrays, evaluator, FormulaModel; editing tools (colouring, completion, diagnoses with fixes)
-  FutureScript/      Lua and Python scripts (6.4): ScriptModel, ScriptPrograms (loading and sharing), the two runtimes and their preludes (the script API), editing tools
+  FutureScript/      Lua and Python scripts (6.4) and WebAssembly plug-ins (6.6): ScriptModel, ScriptPrograms (loading and sharing), the runtimes and the script preludes (the script API), WasmRuntime and WasmFuel, editing tools
   FutureVisuals/     what backdrops show (9.6), without SwiftUI: BackdropKind and the catalog, BackdropInput, RGBA, Natural Earth's countries (WorldCountriesData.swift) on Equal Earth, the Bright Star Catalogue (BrightStarsData.swift) on Hammer
   FutureSimulation/  the contract simulation modules are built against (6.5): SimulationModule, ModuleReference, data needs and tables, ModuleCatalog, NumericSimulation and NumericModel
   Simulations/       one folder per simulation module, each its own target seeing only FutureEngine and FutureSimulation
@@ -1432,17 +1510,21 @@ Sources/
     Catalog/         SimulationCatalog: the modules that come with the app
   CLua/              Lua 5.5.1 from lua.org, without os, io, package and debug, plus etf_lua.c (memory cap, time limit, require)
   CPythonBridge/     etf_python.c: starting CPython, audit hooks, the watchdog for time limits. Built only when Vendor/Python exists.
-  FutureCommands/    Command vocabulary, questions and replies, DeviceFeedback, etf:// URL scheme, the etf tool's arguments and printing, the local socket and its caller check, MIDI decoding, profile and feedback
+  FutureCommands/    Command vocabulary, questions and replies, DeviceFeedback, etf:// URL scheme, the etf tool's arguments and printing, the local socket and its caller check, MIDI decoding, profile and feedback, reading events from plain language (EventReading: the rule reader, a model's draft and its prompt)
   FutureDocument/    saved scenarios (15): scenario.md's reader and writer, numbers and dates, readings from CSV and SQLite, feeds' lines and copies, cache files, the scenario folder
   FutureFeeds/       feeds (15.8): sources (Providers/), ready-made feeds (FeedCatalog), sign-ins and the Keychain, fetching; tables of readings to import (ImportTable)
+  FutureRemote/      paired devices (7): pairing, the Keychain store, TLS-PSK over Bonjour, lending capabilities
   FutureKit/         a scenario to run, edit and read, with no UI (2.1): ScenarioStore, ScenarioEngine (background actor), ScenarioConfiguration, model library, slot, event, feed and formula editing, Predict, Refit, Drag the future, drift alerts, command bar parsing, snapshots' data, answers and edits for the etf tool and Shortcuts (OutsideRequests), the value types views draw (PanelState.swift)
   FutureFiles/       scenarios as .etf folders: ScenarioDocument (saving, reloading, the cache), the Scenarios folder and its scenario menu, FeedCenter and RateCenter
   FutureUI/          the views: panel, Canvas plots, side pane (Event, Slot and Formula tabs), model picker, formula editor, feed setup, scenario menu and form, the backdrops' drawings (Backdrops/), snapshot exporter, scroll mapping
   EditTheFutureMac/  the menu bar app: floating panel, hot-keys, menu bar item, etf:// links, the command router and the socket server, App Intents, drift notifications
   etf-bench/         performance benchmarks (swift run -c release etf-bench)
-  etf-script/        runs a script model without the app and prints CSV
+  etf-remote/        a stand-in lender for trying paired devices without an iPhone (7)
+  etf-script/        runs a script model or plug-in (.lua, .py, .wasm, or .wat text) without the app and prints CSV
   etf/               the command-line tool inside the app: sends one request and prints the reply (10.3)
   etf-feed/          fetches a feed without the app and prints CSV
+Apps/iOS/            the iPhone app: an Xcode project linking the package, its shell, lending and reading (7; UI.md 9)
+Examples/plugins/    growth.wat: a plug-in written in WebAssembly text, showing the interface (6.6)
 Vendor/Python/       CPython from BeeWare, fetched by scripts/fetch-python.sh (not in git)
 Tests/
   FutureEngineTests/    grids, recurrence, lazy evaluation, invalidation, coupling, loops, event routes, fast paths, parallel groups, least squares, fields from checkpoints, settled models
@@ -1452,7 +1534,7 @@ Tests/
   Simulations/Worm/       the Internet worm against the logistic curve, Code Red's and Slammer's numbers, settling, congestion, cleanup, patching, events, conservation
   Simulations/WorldEpidemic/  the World epidemic on small made-up worlds: one country is Epidemic step for step, spread by distance and size, travel bans, imported cases, vaccines, conservation, links
   Simulations/Epidemic/  the Epidemic module against the final-size equation, early growth, R₀ below 1, vaccination, imported cases, events, extremes and conservation
-  FutureScriptTests/    both languages side by side: results, readings as corrections, declarations, events, inputs, randomness, errors and lines, time and memory limits, libraries, Python's audit hooks, fit and Refit; colouring and completion
+  FutureScriptTests/    both languages side by side: results, readings as corrections, declarations, events, inputs, randomness, errors and lines, time and memory limits, libraries, Python's audit hooks, fit and Refit; colouring and completion; WebAssembly plug-ins: the interface, events, extreme values, fuel, memory, imports, the example
   FutureCommandsTests/  URL scheme, confirmation policy, the etf tool's arguments, amounts and printing, the wire format, the socket (round trips, refused callers, stale sockets), MIDI parsing and mapping, feedback encoding
   FutureDocumentTests/  scenario.md read and written back, mistakes, numbers and dates; CSV and SQLite readings and their guards; feeds' lines, copies and merging; cache files; restored results
   FutureFeedsTests/     each source's requests and answers (from fixtures), dates and numbers, sign-ins and their hosts, paging, errors, the ready-made feeds

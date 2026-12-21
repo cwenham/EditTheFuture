@@ -8,7 +8,7 @@ func utc(_ year: Int, _ month: Int, _ day: Int) -> Date {
 }
 
 /// The languages this build can run. Python needs Vendor/Python when it's built.
-let languages = ScriptLanguage.allCases.filter(\.isAvailable)
+let languages = ScriptLanguage.allCases.filter { $0.isAvailable && $0.isTyped }
 
 /// The same script in each language.
 struct Scripts {
@@ -331,6 +331,8 @@ struct ScriptTests {
             try "".write(to: folder.appendingPathComponent("money/__init__.py"), atomically: true, encoding: .utf8)
             try "def double(x):\n    return x * 2\n".write(to: folder.appendingPathComponent("money/tools.py"), atomically: true, encoding: .utf8)
             source = "from money.tools import double\nevery(\"1 month\")\ninit(\"x\", 1)\ndef step(s, t):\n    s.x = double(s.x)\n"
+        case .wasm:
+            return
         }
         let program = try ScriptProgram(language: language, source: source, libraries: [folder], limits: ScriptLimits())
         var values = [3.0]
@@ -360,6 +362,8 @@ struct ScriptTests {
             try "def double(x):\n    return x * 2\n".write(to: folder.appendingPathComponent("twice.py"), atomically: true, encoding: .utf8)
             withLibrary = "from twice import double\nevery(\"1 month\")\ninit(\"x\", 1)\ndef step(s, t):\n    s.x = double(s.x)\n"
             plain = "every(\"1 month\")\ninit(\"x\", 1)\ndef step(s, t):\n    s.x = s.x + 1\n"
+        case .wasm:
+            return
         }
         // Generous limits: loads wait for each other while the whole suite runs.
         let limits = ScriptLimits(loadSeconds: 60, callSeconds: 60)

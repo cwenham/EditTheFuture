@@ -184,15 +184,17 @@ struct TimelineRowsContent: View {
                     .onTapGesture(count: 1, coordinateSpace: .local) { location in
                         interactions?.pickDate(Double(location.x / plotWidth))
                     }
-                Readout(cursor: cursor)
-                    .frame(width: layout.valueWidth, alignment: .topLeading)
+                if !layout.compact {
+                    Readout(cursor: cursor)
+                        .frame(width: layout.valueWidth, alignment: .topLeading)
+                }
             }
 
             HStack(spacing: layout.gap) {
                 Color.clear.frame(width: layout.labelWidth)
                 TimeAxis(timeline: timeline)
                     .frame(width: plotWidth, height: layout.axisHeight)
-                Color.clear.frame(width: layout.valueWidth)
+                if !layout.compact { Color.clear.frame(width: layout.valueWidth) }
             }
 
             if showsEvents { events }
@@ -211,8 +213,8 @@ struct TimelineRowsContent: View {
     private var events: some View {
         HStack(alignment: .top, spacing: layout.gap) {
             VStack(alignment: .trailing, spacing: 1) {
-                Text("Events").futureFont(12).foregroundStyle(Theme.secondary)
-                if interactions != nil {
+                Text("Events").futureFont(layout.compact ? 10 : 12).foregroundStyle(Theme.secondary)
+                if interactions != nil, !layout.compact {
                     Text("click a date or an event").futureFont(10).foregroundStyle(Theme.secondary)
                 }
             }
@@ -243,7 +245,7 @@ struct TimelineRowsContent: View {
                         }
                     }
                 }
-            Color.clear.frame(width: layout.valueWidth)
+            if !layout.compact { Color.clear.frame(width: layout.valueWidth) }
         }
         .frame(height: layout.eventsHeight)
     }

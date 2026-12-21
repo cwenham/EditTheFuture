@@ -38,6 +38,12 @@ extension SlotSpec {
                 problem = problem ?? "“\(text)” isn't a module. Write its name and version, like epidemic@1."
             }
         }
+        if let file = slot.plugin {
+            kind = .plugin(file)
+            if !file.hasSuffix(".wasm") || file.contains("/") {
+                problem = problem ?? "“\(file)” isn't a plug-in. Write its file name in the Libraries' wasm folder, like growth.wasm."
+            }
+        }
         // What the graph shows, and how: as the file says, else from the model.
         var variable = slot.shows ?? ""
         var format = slot.format.flatMap(ValueFormat.init(rawValue:))
@@ -79,6 +85,7 @@ extension ModelKind {
         switch self {
         case .script(let language): return "Custom \(language.title) script"
         case .module(let reference): return modules.module(id: reference.id)?.info.name ?? reference.id
+        case .plugin(let file): return String(file.dropLast(file.hasSuffix(".wasm") ? 5 : 0))
         default: return "Custom formula"
         }
     }
@@ -96,6 +103,12 @@ extension ModelKind {
     /// The module a slot names in scenario.md (`module: epidemic@1`), or nil for formulas and scripts.
     var moduleText: String? {
         if case .module(let reference) = self { return reference.description }
+        return nil
+    }
+
+    /// The plug-in a slot names in scenario.md (`plugin: growth.wasm`).
+    var pluginFile: String? {
+        if case .plugin(let file) = self { return file }
         return nil
     }
 }
@@ -131,8 +144,10 @@ extension ScenarioStore {
             let color = config.color.map { ($0.hasPrefix("#") ? String($0.dropFirst()) : $0).uppercased() }
             return SlotFile(position: config.position, name: config.name,
                             // A module's name is always written, so the heading reads naturally.
-                            model: config.model == config.kind.customModelName(in: modules) && config.kind.moduleText == nil ? "" : config.model,
+                            model: config.model == config.kind.customModelName(in: modules) && config.kind.moduleText == nil
+                                && config.kind.pluginFile == nil ? "" : config.model,
                             language: config.kind.language, source: config.formula, module: config.kind.moduleText,
+                            plugin: config.kind.pluginFile,
                             shows: writeShows ? config.variable : nil,
                             format: writeFormat ? config.format.rawValue : nil, currency: config.currency, color: color,
                             backdrop: config.backdrop,
@@ -237,6 +252,7 @@ extension ScenarioStore {
             hash.add(config.formula)
             if let module = config.kind.moduleText { hash.add("module " + module) }
             if case .script(let language) = config.kind { hash.add(libraries[language] ?? "") }
+            if let file = config.kind.pluginFile { hash.add("plugin " + file); hash.add(libraries[.wasm] ?? "") }
             for (name, value) in config.values.sorted(by: { $0.key < $1.key }) {
                 hash.add(name)
                 hash.add(value)
@@ -294,7 +310,9 @@ package enum ScriptLibraryDigest {
                 .sorted { $0.path < $1.path } ?? []
             for file in files {
                 hash.add(String(file.path.dropFirst(folder.path.count)))
-                hash.add((try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+                // As Base64 for plug-ins: their bytes aren't text, and decoding them as UTF-8 would lose changes.
+                let data = (try? Data(contentsOf: file)) ?? Data()
+                hash.add(language.isTyped ? String(decoding: data, as: UTF8.self) : data.base64EncodedString())
             }
             digests[language] = hash.finish()
         }

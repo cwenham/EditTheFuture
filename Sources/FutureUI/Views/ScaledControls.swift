@@ -29,8 +29,18 @@ struct FuturePicker<Value: Hashable, Content: View>: View {
         self.content = content
     }
 
+    /// iOS's menu picker draws its label at the system's size, whatever the style's fonts say, so the
+    /// phone always uses the menu with a label of its own.
+    private var usesSystemPicker: Bool {
+        #if os(iOS)
+        false
+        #else
+        fonts.usesSystemControls
+        #endif
+    }
+
     var body: some View {
-        if fonts.usesSystemControls {
+        if usesSystemPicker {
             Picker(title, selection: $selection, content: content)
                 .labelsHidden()
         } else {
@@ -138,7 +148,11 @@ struct FutureDatePicker: View {
                 DatePicker(title, selection: $selection, displayedComponents: components)
             }
         }
+        #if os(macOS)
         .datePickerStyle(.field)
+        #else
+        .datePickerStyle(.compact)
+        #endif
         .labelsHidden()
     }
 }

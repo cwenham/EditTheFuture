@@ -64,9 +64,9 @@ public struct SlotEditor: View {
     }
 }
 
-#if os(macOS)
 /// The focused slot's formula or script, checked as it's typed, with fixes, a palette and a preview
-/// on the graph (docs/UI.md, 5.7). Mac only for now: the editor is an `NSTextView`.
+/// on the graph (docs/UI.md, 5.7). The editor is an `NSTextView` on the Mac and a `UITextView` on iOS,
+/// which has no completion list yet.
 public struct FormulaEditorPane: View {
     let store: ScenarioStore
 
@@ -85,7 +85,6 @@ public struct FormulaEditorPane: View {
             .onChange(of: store.focused.id, initial: true) { store.updateFormulaCheck(forSlotAt: store.focusedIndex) }
     }
 }
-#endif
 
 /// What the panes have in the panel around them: its padding, colours and appearance, from the style.
 struct EditorChrome: ViewModifier {

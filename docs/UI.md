@@ -148,6 +148,8 @@ Clicking a lane's name focuses that slot. ⌘- or ⇧-clicking a lane's name or 
 
 **Footer:** the command bar (⌘K), which takes commands, events and questions, plus a status line ("Computed through Dec 2040 · 5 of 8 slots · 1 link").
 
+**Events in plain language** (DESIGN.md 7): with a paired device in Settings › Paired Devices, text the command bar doesn't understand, such as "extra $500 every payday from March", goes to that device to read. A card above the footer, over the bottom of the graph so the graph keeps its size, says it's asking, then shows what would be added in the app's own words ("+$500 every month from Mar 2027 to Savings"), who read it and how ("Read by Ann's iPhone: “payday” as monthly"), with Cancel and Add. Nothing changes until Add, or Return again in the command bar; Esc or changing the text lets it go. A reading for a slot that isn't there, or an event the slot doesn't take, says why, as the etf tool would, and can't be added. A reading with no date is for the cursor, as the command bar's own events are. Commands the bar knows never leave the Mac, and with no paired device it says what it understands, as before.
+
 ## 4. Input
 
 ### 4.1 Inside the panel
@@ -319,13 +321,13 @@ Built in November 2026 (DESIGN.md, 8.2).
 **Models and slots are separate things:**
 - A **model** is a reusable definition: a formula, a script or a plug-in. The model library lists them.
 - A **slot** holds one model, with its own name, color, parameter values, events and readings. Two slots can hold the same model, for example two savings accounts.
-- Formulas and scripts are copied into the slot when it's added, so changing one slot never changes another. Plug-ins will be referred to by ID and version, since there's no source to copy.
+- Formulas and scripts are copied into the slot when it's added, so changing one slot never changes another. Plug-ins are referred to by their file name, since there's no source to copy (DESIGN.md, 6.6).
 - **Slots keep their positions.** Removing one leaves a gap, so the others keep their numbers, colors and hardware buttons. A scenario always keeps at least one slot.
 
 **The model picker** is a popover. It opens from an empty chip or its menu to add a model, and from a chip's Change model… or the Slot tab's Change… to give a slot a different one.
-- A search field at the top. Categories on the left: Money, Growth, Climate, Health, Physics, Blank and Plug-ins. Plug-ins stays empty until the WebAssembly host arrives (DESIGN.md, 16, M4). Blank has a small formula, a small Lua script and a small Python script to start your own from; adding one opens the Formula tab.
+- A search field at the top. Categories on the left: Money, Growth, Climate, Health, Physics, Blank and Plug-ins. Plug-ins lists the WebAssembly plug-ins in the `wasm` folder of the app's Libraries folder, each under the name and summary it gives itself, or its file's name (DESIGN.md, 6.6). They're found off the main thread each time the picker opens, so a plug-in just added shows up without restarting. With none, it says where to put them. Blank has a small formula, a small Lua script and a small Python script to start your own from; adding one opens the Formula tab.
 - Changing a model starts on the slot's current model.
-- Each model shows its kind (Formula, Lua, Python or Swift; later Plug-in or Remote) and a one-line description. Python models are listed only when the app includes Python (DESIGN.md, 6.4). Swift models are simulation modules built into the app (DESIGN.md, 6.5), such as Epidemic under Health.
+- Each model shows its kind (Formula, Lua, Python, Swift or Plug-in; later Remote) and a one-line description. Python models are listed only when the app includes Python (DESIGN.md, 6.4). Swift models are simulation modules built into the app (DESIGN.md, 6.5), such as Epidemic under Health. A plug-in's slot is like a module's: the Formula tab says it's a WebAssembly plug-in built outside the app, with no formula to edit, and Predict with offers no Edit formula….
 - The detail shows a preview of the model's line over 20 years with its defaults, its parameters and starting values, its step, and the events it handles and sends. The preview is computed off the main thread. A model that reads another slot, like Energy bill, has no preview on its own.
 - **Add to slot N** adds the model with its defaults, focuses the slot and opens the Slot tab. ↩ does the same, and Esc closes the picker.
 - **Beginning at the cursor:** a simulation that something sets off, such as an outbreak or a worm, begins where you're looking rather than at the scenario's start, which may be decades away. Its new slot gets the setting-off event at the cursor (`infect` 10 for the Internet worm, `imported` 10 for the epidemics), at the start of the cursor's day, or at its minute when zoomed in to a few days or less, and starts with nobody infected, so nothing happens before it. The message says so ("Added Internet worm to slot 7 as Worm, starting with its infect event on 3 Nov 2026, 14:07"). Then the view eases (2.5) to where the line does its changing: the event a tenth of the way in, and the line's rise and fall filling most of the width, from an hour for a fast worm to a year or so for an epidemic. The cursor goes to the event. It's an ordinary event of the slot's own: click it on the events strip to change its date, time or amount, or delete it. Undo takes the slot and its event away together.
@@ -407,7 +409,6 @@ A paused slot shows "Paused" and the reason in place of its line and values, and
 **Planned:**
 - **Variables, Events and Readings** beside the formula, as in the mockup, with each value at the cursor.
 - **Saving to the library:** a slot's model saved as "Your models".
-- **Plug-ins** in the picker (DESIGN.md, 6).
 - **Links view (⌘L):** slots as nodes, connections as wires.
   - Solid wire: same step. Dashed wire: previous step. Wires in a loop turn red.
   - Dragging from an output to another slot creates a connection, with resampling and timing pickers.
@@ -518,7 +519,7 @@ Other slots can be drawn over the focused graph, each in its own color, to compa
 
 ## 7. Settings
 
-A window with groups of settings in a list on the left and the chosen group's settings on the right, as in the Mac's System Settings. It opens from the menu bar item's Settings…, ⌘, while the panel is in front, or the link `etf://settings` (`?page=` `general`, `appearance`, `mouse`, `shortcuts`, `notifications`, `feeds` or `privacy` opens a group). It floats with the panel so it isn't hidden behind it, and remembers the group shown last. It's drawn in the Mac's own look, not the panel's, and stays the same size whatever text size is chosen. Every setting takes effect at once and is remembered.
+A window with groups of settings in a list on the left and the chosen group's settings on the right, as in the Mac's System Settings. It opens from the menu bar item's Settings…, ⌘, while the panel is in front, or the link `etf://settings` (`?page=` `general`, `appearance`, `mouse`, `shortcuts`, `notifications`, `feeds`, `devices` or `privacy` opens a group). It floats with the panel so it isn't hidden behind it, and remembers the group shown last. It's drawn in the Mac's own look, not the panel's, and stays the same size whatever text size is chosen. Every setting takes effect at once and is remembered.
 
 **General**
 - **Open Edit The Future when you log in**, through the Mac's Login Items. When the Mac wants it approved there, a button opens Login Items.
@@ -550,6 +551,13 @@ A window with groups of settings in a list on the left and the chosen group's se
 - **Live exchange rates:** how often they're checked, from every 10 minutes to once a day, with what Open Exchange Rates' plans allow: its free plan's 1,000 requests a month covers checking every hour. A new choice applies from the last check.
 - Where each feed's own Check for new is, and Refresh Data Feeds.
 
+**Paired Devices** (DESIGN.md 7)
+- What pairing is for: an Intel Mac can't run Apple's language model, so a paired iPhone 15 Pro or later reads events typed in plain language (4.1).
+- **Paired devices:** each with its name, a dot for whether it's on this network now, when it was paired, and Unpair…, which asks first and says the Mac forgets its key.
+- **Pair a device:** Pair a Device… looks for devices on the network that are ready to pair, with a line on how to make the iPhone ready, and lists them with Pair. Pairing asks for the six-digit code the other device shows ("If the codes differ, choose Cancel"), then says it's paired and how to try it, or why it failed, with Try Again. The box is sized for its tallest step, so the window doesn't move between them.
+- Nothing touches the network until a device is paired or being paired, so the Mac's Local Network prompt waits until then.
+- Without an iPhone, `swift run etf-remote lend` is a stand-in lender on the same Mac, which reads by simple rules (DESIGN.md 7).
+
 **Privacy and Security**
 - **Ask before running their scripts and fetching their data feeds**, for scenarios from elsewhere, on to start with. A scenario counts as from elsewhere when the Mac marks its folder or `scenario.md` as downloaded: from a browser, Mail, Messages or AirDrop. Scenarios made on this Mac never are.
 - Such a scenario opens with its script slots paused ("This scenario came from elsewhere, so its scripts wait until you allow them"), not even loaded, and its feeds not fetched. Formulas and modules run as usual. A banner under the panel's header says what's waiting and why, with Not Now and Allow. Not Now puts the banner away and leaves them waiting; the scenario menu then has Allow Scripts and Feeds. Allowing runs them and remembers the scenario by its folder, which a rename carries along.
@@ -559,7 +567,7 @@ Groups still to come: Controllers and devices, and Plug-ins.
 
 **Controllers and devices** shows:
 - each connected controller, with its profile, mapping table, encoder format, a LED-colors toggle and Learn controls
-- paired devices, each with a toggle per capability: natural-language events, Health readings, use as a controller
+- once there's more than one thing to borrow, a toggle per capability for each paired device: natural-language events, Health readings, use as a controller (today a Mac borrows only plain-language reading)
 
 ## 8. iPad
 
@@ -574,12 +582,28 @@ Groups still to come: Controllers and devices, and Plug-ins.
 
 ## 9. iPhone app
 
-- **Top:** one focused slot, with slot chips across the top.
-- **Readout:** a large readout at the cursor (date, value, band).
-- **Graph:** scrub with a finger; haptic ticks at each year.
-- **Below the graph:** event chips for the focused slot, then a list of the other slots with sparklines and values at the cursor.
-- **Ask bar:** at the bottom, with dictation. Adding an event opens a sheet with the same form as the Mac popover.
-- **Lend to Mac:** a full-screen state that keeps the app awake while serving the paired Mac. Designed for StandBy on a charger (DESIGN.md, section 7).
+A full editor of scenarios, not a viewer: the Mac's panes, laid out for one hand. Its code is in `Apps/iOS` (the app's shell) and `FutureUI` (`PhoneView.swift`, `PhoneScenarios.swift`), and it reuses the Mac's editors.
+
+- **Header:** the scenario's name (tap for the scenario list), undo, redo, and a "…" menu with the focused slot's settings, Edit Formula (or Script), and Lend to Mac.
+- **Slot chips** across the top, numbered as on the Mac, with an empty chip for the next free slot. A chip's menu has the same choices as a lane's on the Mac.
+- **Readout:** a large readout at the cursor: date, value, and where the value came from (model, reading, a band). "Now" puts the cursor back on today.
+- **Graph:** the Mac's focused graph, in a compact layout (a narrow label column and no value column).
+  - A finger in the plot scrubs the cursor, with a haptic tick at each year.
+  - A drag on the axis or the events strip pans; a pinch zooms.
+  - Tapping a diamond opens its event for editing.
+- **Event chips:** "+ Event", then a chip for each of the focused slot's own events in view (generated ones are left out). Tapping a chip edits it.
+- **Other slots:** a list of lanes with sparklines and their values at the cursor. Tapping one focuses it.
+- **Ask bar** at the bottom: the Mac footer's plain-language field. Dictation is the keyboard's microphone. Readings use this iPhone's model where it has one (section 7 of DESIGN.md), and the result shows above the field as the Mac's does.
+- **Sheets:** the Mac's side panes, each in a sheet with Done:
+  - the Event tab (half height, growing to full), which closes once the event is added, saved or deleted;
+  - the Slot tab, whose "Edit formula…" opens the formula editor inside the sheet, with Back to the slot;
+  - the formula editor: a monospaced text view with the Mac's highlighting and its diagnoses underlined, and the function chips. There's no completion list yet.
+- **Scenarios:** the list of scenarios in the app's Documents folder (visible in Files, under On My iPhone › Edit The Future › Scenarios), with New, Duplicate and Edit, each opening the Mac's scenario form. Scripts and feeds wait for "Allow Scripts and Feeds", as on the Mac. Python isn't offered on iOS.
+- **Lend to Mac:** a full-screen state that keeps the phone awake while it serves paired Macs, made for StandBy on a charger (DESIGN.md, section 7).
+  - Its heading says what's happening: "Pair with a Mac", "Lending", or "Nothing to lend" with the reason Apple Intelligence isn't available.
+  - "Pair with a Mac" waits for a Mac's request. The request shows the six-digit code the Mac also shows, with Allow and Don't Allow.
+  - Below: the paired Macs, each with Forget… (asked first), and the last 20 readings done for them.
+  - The phone lends whenever the app is open with a Mac paired, not only on this screen. iOS stops it soon after the app leaves the screen.
 
 ## 10. iPhone and iPad system surfaces
 

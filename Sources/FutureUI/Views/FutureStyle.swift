@@ -297,12 +297,12 @@ extension View {
     }
 
     /// A font at a size the views are written in, scaled and set in the style's family.
-    func futureFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design? = nil) -> some View {
+    public func futureFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design? = nil) -> some View {
         modifier(FutureFont(size: size, weight: weight, design: design))
     }
 
     /// The style's light or dark appearance, and its text size, for the controls inside.
-    func futureAppearance() -> some View {
+    public func futureAppearance() -> some View {
         modifier(FutureAppearance())
     }
 
@@ -339,7 +339,10 @@ struct ScaledFrame: ViewModifier {
 
 extension EnvironmentValues {
     /// The graph's columns and rows at the style's text size.
-    var timelineLayout: TimelineLayout { TimelineLayout(scale: futureStyle.fonts.layoutScale) }
+    var timelineLayout: TimelineLayout { TimelineLayout(scale: futureStyle.fonts.layoutScale, compact: compactTimeline) }
+
+    /// Lays the graph out for a phone: narrow value labels and no readout column (docs/UI.md, 9).
+    @Entry var compactTimeline = false
 }
 
 struct FutureFont: ViewModifier {

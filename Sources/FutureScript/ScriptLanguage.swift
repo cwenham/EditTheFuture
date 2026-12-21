@@ -1,23 +1,30 @@
 import Foundation
 import FutureEngine
 
-/// A language scripts can be written in (docs/DESIGN.md, 6.4).
+/// A language scripts can be written in (docs/DESIGN.md, 6.4), or WebAssembly, which plug-ins are
+/// built into (6.6). A WebAssembly model's "source" is its file's name, such as `growth.wasm`.
 public enum ScriptLanguage: String, CaseIterable, Hashable, Sendable, Codable {
     case lua
     case python
+    case wasm
 
     /// "Lua", "Python".
     public var title: String {
         switch self {
         case .lua: return "Lua"
         case .python: return "Python"
+        case .wasm: return "WebAssembly"
         }
     }
+
+    /// Whether models in it are text typed into the app, rather than a file built elsewhere.
+    public var isTyped: Bool { self != .wasm }
 
     public var fileExtension: String {
         switch self {
         case .lua: return "lua"
         case .python: return "py"
+        case .wasm: return "wasm"
         }
     }
 
@@ -26,6 +33,7 @@ public enum ScriptLanguage: String, CaseIterable, Hashable, Sendable, Codable {
         switch self {
         case .lua: return true
         case .python: return PythonRuntime.isBundled
+        case .wasm: return true
         }
     }
 
@@ -35,6 +43,7 @@ public enum ScriptLanguage: String, CaseIterable, Hashable, Sendable, Codable {
         switch self {
         case .lua: return "\(function) \"\(argument)\""
         case .python: return "\(function)(\"\(argument)\")"
+        case .wasm: return "\"\(function)\": \"\(argument)\" in etf_describe's JSON"
         }
     }
 
@@ -43,6 +52,7 @@ public enum ScriptLanguage: String, CaseIterable, Hashable, Sendable, Codable {
         switch self {
         case .lua: return "function step(s, t)"
         case .python: return "def step(s, t):"
+        case .wasm: return "export etf_step"
         }
     }
 
@@ -51,6 +61,7 @@ public enum ScriptLanguage: String, CaseIterable, Hashable, Sendable, Codable {
         switch self {
         case .lua: return "nil"
         case .python: return "None"
+        case .wasm: return "null"
         }
     }
 }
@@ -86,9 +97,15 @@ public struct ScriptLimits: Sendable, Equatable {
     /// Seconds each call into a script (a step, or the start) may take.
     public var callSeconds: Double
 
-    public init(memory: Int = 64 << 20, loadSeconds: Double = 5, callSeconds: Double = 2) {
+    /// Loop turns and calls a WebAssembly plug-in may make in one call (docs/DESIGN.md, 6.6). Counted
+    /// rather than timed, so a plug-in stops at the same place on every machine.
+    public var pluginFuel: Int
+
+    /// - Parameter memory: bytes a Lua script may allocate, and a WebAssembly plug-in's memory.
+    public init(memory: Int = 64 << 20, loadSeconds: Double = 5, callSeconds: Double = 2, pluginFuel: Int = 50_000_000) {
         self.memory = memory
         self.loadSeconds = loadSeconds
         self.callSeconds = callSeconds
+        self.pluginFuel = pluginFuel
     }
 }

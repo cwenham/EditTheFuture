@@ -330,4 +330,36 @@ struct EventEditingTests {
         #expect(store.label(for: Event(time: now, kind: "bonus", values: ["amount": 1, "extra": 2]), inSlotAt: 0) == "Bonus")
         await store.waitUntilIdle()
     }
+
+    @Test("Each finished edit is counted, so a sheet showing the Event tab knows to close")
+    func finishedEdits() async throws {
+        let store = try await makeStore()
+        let event = try withdrawal(store)
+        #expect(store.eventEditsFinished == 0)
+
+        store.editEvent(id: event.id)
+        #expect(store.commitEvent())
+        #expect(store.eventEditsFinished == 1)
+
+        store.editEvent(id: event.id)
+        store.eventDraft.date = utc(2030, 8)
+        #expect(store.commitEvent())
+        #expect(store.eventEditsFinished == 2)
+
+        store.stopEditingEvent()
+        store.eventDraft.amountText = "not a number"
+        #expect(!store.commitEvent())
+        #expect(store.eventEditsFinished == 2)
+        store.eventDraft.amountText = "500"
+        #expect(store.commitEvent())
+        #expect(store.eventEditsFinished == 3)
+
+        // Moving it saved it afresh, so look it up again.
+        store.editEvent(id: try withdrawal(store).id)
+        #expect(store.editingEvent != nil)
+        store.requestEventDeletion()
+        store.deleteEditedEvent()
+        #expect(store.eventEditsFinished == 4)
+        await store.waitUntilIdle()
+    }
 }

@@ -42,6 +42,9 @@ public struct SlotFile: Sendable, Equatable {
     /// A simulation module built into the app, with the version the scenario was made with:
     /// `epidemic@1` (docs/DESIGN.md, 6.5). Such a slot has no block, and `source` is empty.
     public var module: String?
+    /// A WebAssembly plug-in from the app's `Libraries/wasm` folder, by its file name: `growth.wasm`
+    /// (docs/DESIGN.md, 6.6). Like a module's, such a slot has no block, and `source` is empty.
+    public var plugin: String?
     /// The variable the graph draws.
     public var shows: String?
     /// `number`, `percent`, `currency` or `temperature`.
@@ -62,8 +65,11 @@ public struct SlotFile: Sendable, Equatable {
     /// Why the slot can't run, such as a missing model. Read from the file; never written.
     public var problem: String?
 
+    /// Whether the model is a block of text in the file: formulas and scripts, not modules or plug-ins.
+    public var hasBlock: Bool { module == nil && plugin == nil }
+
     public init(position: Int, name: String, model: String = "", language: ModelLanguage = .formula, source: String = "",
-                module: String? = nil, shows: String? = nil, format: String? = nil, currency: Currency? = nil, color: String? = nil,
+                module: String? = nil, plugin: String? = nil, shows: String? = nil, format: String? = nil, currency: Currency? = nil, color: String? = nil,
                 backdrop: BackdropSetting? = nil,
                 values: [String: Double] = [:],
                 percentNames: Set<String> = [], events: [Event] = [], rules: [RecurringEvent] = [],
@@ -74,6 +80,7 @@ public struct SlotFile: Sendable, Equatable {
         self.language = language
         self.source = source
         self.module = module
+        self.plugin = plugin
         self.shows = shows
         self.format = format
         self.currency = currency

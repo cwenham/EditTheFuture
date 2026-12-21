@@ -41,14 +41,6 @@ struct FormulaEditor: View {
     }
 }
 
-/// Text the insert palette asks to put at the caret. A new `id` asks again.
-struct FormulaInsertRequest: Equatable {
-    let id: Int
-    let text: String
-    /// How far back from the end of `text` the caret goes: 1 puts it inside "min()".
-    let caretBack: Int
-}
-
 /// The completion list's contents and where it sits, shared by the text view and the list.
 @MainActor
 @Observable
@@ -71,72 +63,6 @@ final class FormulaCompletionState {
     func move(_ by: Int) {
         guard !items.isEmpty else { return }
         selected = (selected + by + items.count) % items.count
-    }
-}
-
-/// The formula editor's colours, from the style (`FutureStyle.Code`), as AppKit draws them.
-struct FormulaColors: Equatable {
-    /// The style's font scale, for the editor's text and line numbers.
-    let scale: CGFloat
-    let background: NSColor
-    let plain: NSColor
-    let lineNumber: NSColor
-    let error: NSColor
-    let errorText: NSColor
-    let warning: NSColor
-    let code: FutureStyle.Code
-
-    init(_ code: FutureStyle.Code, scale: CGFloat = 1) {
-        self.code = code
-        self.scale = scale.isFinite && scale > 0 ? scale : 1
-        background = NSColor(code.background)
-        plain = NSColor(code.text)
-        lineNumber = NSColor(code.lineNumber)
-        error = NSColor(code.error)
-        errorText = NSColor(code.errorLineNumber)
-        warning = NSColor(code.warning)
-    }
-
-    static let standard = FormulaColors(FutureStyle.standard.colors.code)
-
-    init(_ style: FutureStyle) {
-        self.init(style.colors.code, scale: style.fonts.scale)
-    }
-
-    static func == (a: FormulaColors, b: FormulaColors) -> Bool { a.code == b.code && a.scale == b.scale }
-
-    /// The formula's text, monospaced.
-    var font: NSFont { NSFont.monospacedSystemFont(ofSize: 12.5 * scale, weight: .regular) }
-    var lineNumberFont: NSFont { NSFont.monospacedDigitSystemFont(ofSize: 11 * scale, weight: .regular) }
-
-    func color(_ kind: FormulaTokenKind) -> NSColor {
-        switch kind {
-        case .keyword: return NSColor(code.keyword)
-        case .number: return NSColor(code.number)
-        case .string: return NSColor(code.string)
-        case .comment: return NSColor(code.comment)
-        case .builtin: return NSColor(code.builtin)
-        case .function: return plain
-        case .reference, .eventField: return NSColor(code.reference)
-        case .lag: return NSColor(code.lag)
-        case .name: return plain
-        case .symbol: return NSColor(code.symbol)
-        }
-    }
-
-    /// Scripts use the formula colours: the API like built-ins, the language's own functions like functions.
-    func scriptColor(_ kind: ScriptTokenKind) -> NSColor {
-        switch kind {
-        case .keyword: return color(FormulaTokenKind.keyword)
-        case .number: return color(FormulaTokenKind.number)
-        case .string: return color(FormulaTokenKind.string)
-        case .comment: return color(FormulaTokenKind.comment)
-        case .api: return color(FormulaTokenKind.builtin)
-        case .library: return NSColor(code.library)
-        case .reference, .field: return color(FormulaTokenKind.reference)
-        case .name: return plain
-        case .symbol: return color(FormulaTokenKind.symbol)
-        }
     }
 }
 

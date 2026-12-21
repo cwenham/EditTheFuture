@@ -34,6 +34,24 @@ struct ScriptDescription: Decodable, Sendable {
     var handlers: [String]
     var hasStep: Bool
     var hasStart: Bool
+    /// Whether its results depend on the step's seed. Plug-ins say; scripts don't, and are judged by their text.
+    var stochastic: Bool?
+    /// How a plug-in is listed in the model picker (docs/DESIGN.md, 6.6). Scripts don't say.
+    var name: String?
+    var summary: String?
+    var slot: String?
+    var shows: String?
+}
+
+/// How a plug-in describes itself for the model picker: what its `etf_describe` JSON says in `name`,
+/// `summary`, `slot` and `shows`. Each is nil when it doesn't say.
+public struct PluginInfo: Sendable, Equatable {
+    public var name: String?
+    public var summary: String?
+    /// The name a new slot gets, e.g. "Growth".
+    public var slotName: String?
+    /// The value the graph shows.
+    public var shows: String?
 }
 
 /// A script's declarations, checked and turned into what the engine needs.
@@ -62,6 +80,8 @@ struct ScriptShape: Sendable {
     var ownKinds: [String]
     var subscriptions: [EventSubscription]
     var hasStart: Bool
+    var stochastic: Bool?
+    var info: PluginInfo
 
     init(_ description: ScriptDescription, language: ScriptLanguage) throws {
         guard let every = description.every else {
@@ -122,6 +142,8 @@ struct ScriptShape: Sendable {
             throw ScriptError("Define a step function, starting \(language.stepFunctionExample), that works out each step.")
         }
         hasStart = description.hasStart
+        stochastic = description.stochastic
+        info = PluginInfo(name: description.name, summary: description.summary, slotName: description.slot, shows: description.shows)
     }
 
     /// The model's descriptor: parameters, then state variables and outputs, then inputs.

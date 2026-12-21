@@ -7,7 +7,10 @@ import PackageDescription
 let pythonFramework = Context.packageDirectory + "/Vendor/Python/Python.xcframework"
 let hasPython = FileManager.default.fileExists(atPath: pythonFramework)
 
-var scriptDependencies: [Target.Dependency] = ["FutureEngine", "CLua"]
+// WebAssembly plug-ins run in WasmKit (docs/DESIGN.md, 6.6). 0.2.2 is the last release that builds with
+// Swift 6.2 and macOS 14; later ones need Swift 6.3 and macOS 15.
+var scriptDependencies: [Target.Dependency] = ["FutureEngine", "CLua", .product(name: "WasmKit", package: "WasmKit"),
+                                               .product(name: "WasmParser", package: "WasmKit")]
 var pythonTargets: [Target] = []
 if hasPython {
     scriptDependencies.append("CPythonBridge")
@@ -30,6 +33,7 @@ let package = Package(
         .library(name: "FutureFeeds", targets: ["FutureFeeds"]),
         .library(name: "FutureSimulation", targets: ["FutureSimulation"]),
         .library(name: "FutureVisuals", targets: ["FutureVisuals"]),
+        .library(name: "FutureRemote", targets: ["FutureRemote"]),
         .library(name: "FutureKit", targets: ["FutureKit"]),
         .library(name: "FutureFiles", targets: ["FutureFiles"]),
         .library(name: "FutureUI", targets: ["FutureUI"]),
@@ -37,6 +41,12 @@ let package = Package(
         .executable(name: "etf-script", targets: ["etf-script"]),
         .executable(name: "etf-feed", targets: ["etf-feed"]),
         .executable(name: "etf", targets: ["etf"]),
+        .executable(name: "etf-remote", targets: ["etf-remote"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/swiftwasm/WasmKit.git", exact: "0.2.2"),
+        // WasmKit 0.2.2 doesn't build against swift-system 1.7 or later, whose new Stat type clashes with its own.
+        .package(url: "https://github.com/apple/swift-system", "1.5.0"..<"1.7.0"),
     ],
     targets: [
         .target(name: "FutureEngine"),
@@ -49,6 +59,8 @@ let package = Package(
         .target(name: "FutureDocument", dependencies: ["FutureEngine"], linkerSettings: [.linkedLibrary("sqlite3")]),
         // Readings fetched from public sources, and the sign-ins they need (docs/DESIGN.md, 15.5).
         .target(name: "FutureFeeds", dependencies: ["FutureEngine", "FutureDocument"]),
+        // Paired devices lending each other capabilities over the local network (docs/DESIGN.md, 7).
+        .target(name: "FutureRemote", dependencies: ["FutureCommands"]),
         // What simulations written in Swift are built against (docs/DESIGN.md, 6.5). It, and each module,
         // sees only the engine: no UI, files or network. The app hands modules the data they need.
         .target(name: "FutureSimulation", dependencies: ["FutureEngine"]),
@@ -76,22 +88,27 @@ let package = Package(
         // The compiler records the App Intents' constant values, which scripts/build-app.sh turns into
         // the app's Metadata.appintents, as Xcode would, so Shortcuts, Siri and Spotlight find them.
         .executableTarget(name: "EditTheFutureMac", dependencies: ["FutureUI", "FutureKit", "FutureFiles", "FutureCommands", "FutureEngine", "FutureScript",
-                                                                    "FutureDocument", "FutureFeeds"],
+                                                                    "FutureDocument", "FutureFeeds", "FutureRemote"],
                           swiftSettings: [.unsafeFlags(["-emit-const-values", "-Xfrontend", "-const-gather-protocols-file",
                                                         "-Xfrontend", Context.packageDirectory + "/scripts/appintents-protocols.json"])]),
         // The command-line tool that comes inside the app: etf value savings --at 2030 (docs/DESIGN.md, 10.2)
         .executableTarget(name: "etf", dependencies: ["FutureCommands"]),
+        // A stand-in lender for trying paired devices without an iPhone (docs/DESIGN.md, 7).
+        .executableTarget(name: "etf-remote", dependencies: ["FutureRemote", "FutureCommands"]),
         // Fetches a feed without the app: swift run etf-feed "[feed: fred, series: DGS10]"
         .executableTarget(name: "etf-feed", dependencies: ["FutureFeeds", "FutureDocument", "FutureEngine"]),
-        // Runs a script model without the app: swift run etf-script <file>
-        .executableTarget(name: "etf-script", dependencies: ["FutureScript", "FutureEngine"]),
+        // Runs a script model or plug-in without the app: swift run etf-script <file>. It reads WebAssembly
+        // text too, for trying plug-ins without a compiler; the app doesn't.
+        .executableTarget(name: "etf-script", dependencies: ["FutureScript", "FutureEngine", .product(name: "WAT", package: "WasmKit")]),
         // Performance benchmarks: swift run -c release etf-bench
         .executableTarget(name: "etf-bench", dependencies: ["FutureUI", "FutureKit", "FutureFormula", "FutureEngine", "FutureSimulation",
                                                              "SimulationCatalog"]),
         .testTarget(name: "FutureEngineTests", dependencies: ["FutureEngine"]),
         .testTarget(name: "FutureFormulaTests", dependencies: ["FutureFormula", "FutureEngine"]),
-        .testTarget(name: "FutureScriptTests", dependencies: ["FutureScript", "FutureEngine"]),
+        .testTarget(name: "FutureScriptTests", dependencies: ["FutureScript", "FutureEngine", .product(name: "WAT", package: "WasmKit"),
+                                                              .product(name: "WasmKit", package: "WasmKit")]),
         .testTarget(name: "FutureCommandsTests", dependencies: ["FutureCommands"]),
+        .testTarget(name: "FutureRemoteTests", dependencies: ["FutureRemote", "FutureCommands"]),
         .testTarget(name: "FutureDocumentTests", dependencies: ["FutureDocument", "FutureEngine", "FutureFormula"],
                     linkerSettings: [.linkedLibrary("sqlite3")]),
         .testTarget(name: "FutureFeedsTests", dependencies: ["FutureFeeds", "FutureDocument", "FutureEngine"]),

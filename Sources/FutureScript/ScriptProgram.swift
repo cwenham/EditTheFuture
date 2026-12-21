@@ -31,23 +31,40 @@ public final class ScriptProgram: @unchecked Sendable {
     private let runtime: any ScriptRuntime
     private let lock = NSLock()
 
-    init(language: ScriptLanguage, source: String, libraries: [URL], limits: ScriptLimits) throws {
-        self.language = language
-        self.source = source
+    convenience init(language: ScriptLanguage, source: String, libraries: [URL], limits: ScriptLimits) throws {
         let runtime: any ScriptRuntime
         switch language {
         case .lua: runtime = try LuaRuntime(source: source, libraries: libraries, limits: limits)
         case .python: runtime = try PythonRuntime(source: source, libraries: libraries, limits: limits)
+        case .wasm: runtime = try WasmRuntime(fileName: source, libraries: libraries, limits: limits)
         }
+        try self.init(language: language, source: source, runtime: runtime)
+    }
+
+    /// A WebAssembly plug-in from its bytes, for an app that keeps plug-ins its own way rather than
+    /// in the libraries folder (docs/DESIGN.md, 6.6). `name` stands for it in errors and as its source.
+    public convenience init(plugin bytes: [UInt8], name: String, limits: ScriptLimits = ScriptPrograms.limits) throws {
+        try self.init(language: .wasm, source: name, runtime: WasmRuntime(bytes: bytes, limits: limits))
+    }
+
+    private init(language: ScriptLanguage, source: String, runtime: any ScriptRuntime) throws {
+        self.language = language
+        self.source = source
         let description: ScriptDescription
         do {
             description = try JSONDecoder().decode(ScriptDescription.self, from: Data(runtime.descriptionJSON.utf8))
         } catch {
-            throw ScriptError("The script's declarations couldn't be read (\(error)).")
+            throw ScriptError("The \(language == .wasm ? "plug-in" : "script")'s declarations couldn't be read (\(error)).")
         }
         shape = try ScriptShape(description, language: language)
         self.runtime = runtime
     }
+
+    /// How a plug-in describes itself for the model picker.
+    public var pluginInfo: PluginInfo { shape.info }
+
+    /// The runtime, for tests that look inside it.
+    var runtimeForTests: any ScriptRuntime { runtime }
 
     func start(_ state: inout [Double], inputs: [Double], time: ScriptTime) throws {
         lock.lock()
@@ -70,7 +87,14 @@ public enum ScriptPrograms {
         try cache.program(source, language: language)
     }
 
-    /// The folder holding the `lua` and `python` library folders.
+    /// The plug-ins in the `wasm` library folder, by file name, in order.
+    public static func pluginFiles() -> [String] {
+        let folder = librariesFolder(for: .wasm)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { WasmRuntime.isPlainFileName($0) }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// The folder holding the `lua`, `python` and `wasm` library folders.
     public static var librariesFolder: URL {
         get { cache.settings.librariesFolder }
         set { cache.update { $0.librariesFolder = newValue } }

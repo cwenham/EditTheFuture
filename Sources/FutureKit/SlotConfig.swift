@@ -46,6 +46,7 @@ package struct SlotConfig: Sendable, Equatable {
         // Reloading libraries makes scripts load again.
         if case .script(let language) = kind { key += "\u{1}\(language.rawValue)\u{1}\(ScriptPrograms.generation)" }
         if case .module(let reference) = kind { key += "\u{1}module \(reference)" }
+        if case .plugin(let file) = kind { key += "\u{1}plugin \(file)\u{1}\(ScriptPrograms.generation)" }
         return key
     }
 
@@ -58,14 +59,15 @@ package struct SlotConfig: Sendable, Equatable {
         try Self.model(kind: kind, source: source, name: name, values: values, modules: modules)
     }
 
-    /// A formula, script or module model. Modules come from `modules`: the scenario's configuration's.
+    /// A formula, script, module or plug-in model. Modules come from `modules`: the scenario's configuration's.
     package static func model(kind: ModelKind, source: String, name: String = "Model", values: [String: Double] = [:],
                               modules: ModuleCatalog) throws -> any AuthoredModel {
         switch kind {
         case .formula: return try FormulaModel(source, name: name, values: values)
         case .script(let language): return try ScriptModel(source, language: language, name: name, values: values)
         case .module(let reference): return try modules.makeModel(reference, name: name, values: values)
-        case .plugin, .remote: throw ScriptError("\(kind.title) models can't run yet.")
+        case .plugin(let file): return try ScriptModel(file, language: .wasm, name: name, values: values)
+        case .remote: throw ScriptError("\(kind.title) models can't run yet.")
         }
     }
 }

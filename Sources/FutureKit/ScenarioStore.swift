@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import Observation
+import FutureCommands
 import FutureDocument
 import FutureEngine
 import FutureFeeds
@@ -89,6 +90,15 @@ public final class ScenarioStore {
             if case .module = kind { return true }
             return false
         }
+
+        /// Whether it's a WebAssembly plug-in, built elsewhere, with no text to edit (docs/DESIGN.md, 6.6).
+        public var isPlugin: Bool {
+            if case .plugin = kind { return true }
+            return false
+        }
+
+        /// Whether its model is text the Formula tab can edit: a formula or a script.
+        public var hasText: Bool { !isModule && !isPlugin }
 
         /// What the slot's text is: "formula" or "script".
         public var noun: String { isScript ? "script" : "formula" }
@@ -219,6 +229,12 @@ public final class ScenarioStore {
     /// beneath can be read through it (docs/UI.md, 2.1).
     package var blursBehind = true
     public var commandText = ""
+    /// Reads typed text the command bar doesn't understand as an event, through a paired device
+    /// (docs/DESIGN.md, 7). nil when nothing can.
+    @ObservationIgnored public var eventReader: (any EventReader)?
+    /// A reading of typed text: being asked for, ready to add, or why it can't be (docs/UI.md, 4).
+    package internal(set) var plainReading: PlainReading?
+    @ObservationIgnored var plainReadingTask: Task<Void, Never>?
 
     /// Which tab the side pane shows.
     public var sidePane = SidePaneTab.event
@@ -247,6 +263,10 @@ public final class ScenarioStore {
     public internal(set) var pendingRemoval: UUID?
 
     /// The event in the add-event pane. Always present; it targets the focused slot and starts at now.
+    /// Counts events added, changed or deleted through the event editor, so a sheet holding it can
+    /// close when one is (docs/UI.md, 9).
+    public private(set) var eventEditsFinished = 0
+    package func finishedEventEdit() { eventEditsFinished += 1 }
     public var eventDraft = EventDraft(slotIndex: 0, date: .distantPast, kind: .setParameter) {
         didSet {
             guard eventDraft != oldValue else { return }
@@ -1438,6 +1458,8 @@ public final class ScenarioStore {
             let handledHere = try perform(action)
             commandText = ""
             return handledHere ? nil : action
+        } catch CommandBarError.notUnderstood(_) where eventReader != nil {
+            readPlainLanguage(commandText)
         } catch let error as CommandBarError {
             say(error.description, isError: true)
         } catch {
