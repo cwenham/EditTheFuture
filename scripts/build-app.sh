@@ -120,7 +120,14 @@ if processor=$(xcrun --find appintentsmetadataprocessor 2>/dev/null); then
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     ls "$PWD"/Sources/EditTheFutureMac/*.swift > "$work/sources.txt"
-    find "$bin_path/EditTheFutureMac.build" -name '*.swiftconstvalues' > "$work/constvalues.txt"
+    # SwiftPM's own build system keeps them beside the module; swift.org toolchains that use
+    # Swift Build keep them under .build/out/Intermediates.noindex, by configuration.
+    if [[ -d "$bin_path/EditTheFutureMac.build" ]]; then
+        find "$bin_path/EditTheFutureMac.build" -name '*.swiftconstvalues' > "$work/constvalues.txt"
+    else
+        find "$PWD/.build/out/Intermediates.noindex" -path "*/$(tr '[:lower:]' '[:upper:]' <<< "${config:0:1}")${config:1}/EditTheFutureMac-*.build/*" \
+            -name '*.swiftconstvalues' > "$work/constvalues.txt" 2>/dev/null
+    fi
     arch=$(uname -m)
     "$processor" \
         --toolchain-dir "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain" \
