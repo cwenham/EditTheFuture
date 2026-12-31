@@ -1519,6 +1519,7 @@ Sources/
   FutureUI/          the views: panel, Canvas plots, side pane (Event, Slot and Formula tabs), model picker, formula editor, feed setup, scenario menu and form, the backdrops' drawings (Backdrops/), snapshot exporter, scroll mapping
   EditTheFutureMac/  the menu bar app: floating panel, hot-keys, menu bar item, etf:// links, the command router and the socket server, App Intents, drift notifications
   etf-bench/         performance benchmarks (swift run -c release etf-bench)
+  etf-tour/          draws the README's pictures from the real panel (scripts/make-tour.sh)
   etf-remote/        a stand-in lender for trying paired devices without an iPhone (7)
   etf-script/        runs a script model or plug-in (.lua, .py, .wasm, or .wat text) without the app and prints CSV
   etf/               the command-line tool inside the app: sends one request and prints the reply (10.3)
@@ -1546,6 +1547,7 @@ scripts/
   build-app.sh       builds .build/EditTheFuture.app, with Python.framework in it when it's fetched, the .etf document type, the etf tool and the App Intents metadata
   appintents-protocols.json  the protocols whose constant values the compiler records for App Intents
   fetch-python.sh    downloads and checks CPython for the Mac and iOS into Vendor/Python
+  make-tour.sh       draws the README's pictures into docs/images with etf-tour and ffmpeg
   make-world-countries.py  turns Natural Earth's 1:110m countries (GeoJSON) into the world map's table
   make-bright-stars.py     turns the Yale Bright Star Catalogue into the sky map's table
 ```

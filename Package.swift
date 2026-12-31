@@ -103,6 +103,8 @@ let package = Package(
         // Performance benchmarks: swift run -c release etf-bench
         .executableTarget(name: "etf-bench", dependencies: ["FutureUI", "FutureKit", "FutureFormula", "FutureEngine", "FutureSimulation",
                                                              "SimulationCatalog"]),
+        // Draws the README's pictures from the real panel: scripts/make-tour.sh
+        .executableTarget(name: "etf-tour", dependencies: ["FutureUI", "FutureKit", "FutureEngine", "FutureDocument", "FutureSimulation"]),
         .testTarget(name: "FutureEngineTests", dependencies: ["FutureEngine"]),
         .testTarget(name: "FutureFormulaTests", dependencies: ["FutureFormula", "FutureEngine"]),
         .testTarget(name: "FutureScriptTests", dependencies: ["FutureScript", "FutureEngine", .product(name: "WAT", package: "WasmKit"),
