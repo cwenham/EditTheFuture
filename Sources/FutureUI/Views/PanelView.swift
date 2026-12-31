@@ -158,6 +158,21 @@ public struct PanelView: View {
     }
 }
 
+extension PanelView {
+    /// Where the focused graph's plot is in a panel of `size` at the standard text size, from the
+    /// panel's top left, for `etf-tour` to put its pointer on. It adds up what `body` lays out.
+    @MainActor package static func plotRect(in size: CGSize, store: ScenarioStore, side: PaneSide = .right) -> CGRect {
+        let layout = TimelineLayout.standard
+        let area = CGRect(x: 20, y: 57 + 14, width: size.width - 40, height: size.height - 57 - 14 - 12 - 52)
+        let pane = SidePane.clamped(SidePane.width(for: store.sidePane), for: store.sidePane, area: area.width)
+        let title: CGFloat = 32 + 8
+        return CGRect(x: area.minX + layout.plotLeading + (side == .left ? pane + paneGap : 0),
+                      y: area.minY + title,
+                      width: layout.plotWidth(forTotal: area.width - pane - paneGap),
+                      height: layout.focusHeight(forTotal: area.height - title, laneCount: store.slots.count - 1))
+    }
+}
+
 struct PanelHeader: View {
     @Bindable var store: ScenarioStore
     let actions: PanelActions
