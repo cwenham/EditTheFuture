@@ -28,21 +28,3 @@ The picker previews a model over 20 years from the scenario's start, with its de
 "Checks wait for typing to pause" (`FormulaEditingTests`) waits up to 10 seconds for a formula check that's due 0.3 seconds after typing stops. In a full `swift test` run, other tests can keep the main thread busy for longer than that, and it failed once in two runs. It passes alone and on a second run.
 
 - **Fix:** let the test wait for the check directly rather than polling against a deadline, or give the check delay to the store so the test can shorten it.
-
-## "Ways to get there" runs off the bottom of a short panel
-
-*Found 2026-12-31, making the README's pictures.*
-
-With five fixes listed, the Drag the future card needs a panel about 840 points tall. In a shorter one, down to the minimum of 600, the side pane grows past its area: the last fixes are drawn over the footer, and Cancel and Add event are cut off. ⌘↩ and Esc still work.
-
-- **Where:** `GoalCard` in `Views/GoalViews.swift`, whose fixes aren't in a scroll view.
-- **Fix:** scroll the fixes, and keep the two menus above them and the buttons below in view.
-
-## A target below the line hides its gap
-
-*Found 2026-12-31, making the README's pictures.*
-
-A target's label always sits above it. When the target is dragged a little below the line, the label covers the gap's amount ("−$20,761") and part of the bracket. Above the line, or well below it, both show.
-
-- **Where:** `GoalOverlay` in `Views/GoalViews.swift`.
-- **Fix:** put the label under the target when the target is below the line.

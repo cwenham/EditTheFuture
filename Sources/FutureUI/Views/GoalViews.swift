@@ -23,6 +23,34 @@ private struct GraphMapping {
     }
 }
 
+/// Where the target's label and the gap's amount go, down the graph. The label is on the far side of
+/// the target from the line, so it stays off the gap between them. Where the graph's edge leaves no
+/// room there it goes on the near side, and an amount it would cover is left out: the side pane says it.
+struct GoalLabels: Equatable {
+    let labelY: CGFloat
+    /// nil when there's no amount to show, or no room for one.
+    let gapY: CGFloat?
+
+    /// How near the graph's top or bottom a target can be with its label on that side.
+    private static let edge: CGFloat = 44
+    /// How close the middles of the label and the amount can be without touching.
+    private static let clearance: CGFloat = 24
+
+    /// - Parameters:
+    ///   - targetY: where the target is, down from the graph's top.
+    ///   - currentY: where the line is at the target's date, once that's known.
+    init(targetY: CGFloat, currentY: CGFloat?, height: CGFloat) {
+        let isBelowLine = currentY.map { targetY > $0 } ?? false
+        let goesBelow = isBelowLine ? targetY <= height - Self.edge : targetY < Self.edge
+        let labelY = goesBelow ? targetY + 34 : targetY - 30
+        self.labelY = labelY
+        gapY = currentY.flatMap { currentY in
+            let middle = (currentY + targetY) / 2
+            return abs(currentY - targetY) > 14 && abs(middle - labelY) >= Self.clearance ? middle : nil
+        }
+    }
+}
+
 /// Drag the future on the graph (docs/UI.md, 5.2): the line's value at the target's date as it is,
 /// the gap to the target with its amount, and the target with its label. The dashed path and the
 /// guide line are drawn by the graph itself.
@@ -36,6 +64,7 @@ struct GoalOverlay: View {
         GeometryReader { geometry in
             let map = GraphMapping(frame: frame, domain: domain, size: geometry.size)
             let x = map.x(goal.date), targetY = map.y(goal.target)
+            let labels = GoalLabels(targetY: targetY, currentY: goal.current.map(map.y), height: geometry.size.height)
             ZStack(alignment: .topLeading) {
                 if let current = goal.current {
                     let currentY = map.y(current)
@@ -49,14 +78,14 @@ struct GoalOverlay: View {
                         path.addLine(to: CGPoint(x: x - 10, y: targetY))
                     }
                     .stroke(Theme.proposal, lineWidth: 1.4)
-                    if let gap = goal.gap, abs(currentY - targetY) > 14 {
+                    if let gap = goal.gap, let gapY = labels.gapY {
                         Text(gap)
                             .futureFont(12, weight: .semibold).monospacedDigit()
                             .foregroundStyle(Theme.proposal)
                             .padding(.horizontal, 4)
                             .background(Theme.panel.opacity(0.85), in: RoundedRectangle(cornerRadius: 4))
                             .fixedSize()
-                            .position(x: x - 22, y: (currentY + targetY) / 2)
+                            .position(x: x - 22, y: gapY)
                             .offset(x: -labelHalfWidth(gap))
                     }
                     Circle()
@@ -78,7 +107,7 @@ struct GoalOverlay: View {
                     .padding(.vertical, 5)
                     .background(Theme.text, in: RoundedRectangle(cornerRadius: 8))
                     .fixedSize()
-                    .position(x: min(max(x, 90), geometry.size.width - 90), y: targetY < 44 ? targetY + 34 : targetY - 30)
+                    .position(x: min(max(x, 90), geometry.size.width - 90), y: labels.labelY)
             }
         }
         .allowsHitTesting(false)
@@ -162,7 +191,8 @@ extension View {
 }
 
 /// "Ways to get there", in the side pane while a target is set (docs/UI.md, 5.2): what may change
-/// and from when, the fixes found, smallest change first, and Add event.
+/// and from when, the fixes found, smallest change first, and Add event. In a short panel the fixes
+/// scroll, and the rest stays in view.
 struct GoalCard: View {
     @Bindable var store: ScenarioStore
     let state: GoalState
@@ -190,8 +220,14 @@ struct GoalCard: View {
                     }
                 }
             }
-            fixes
-            Spacer(minLength: 0)
+            ScrollViewReader { scroll in
+                ScrollView(.vertical) { fixes }
+                    .scrollBounceBehavior(.basedOnSize)
+                    // ↑ and ↓ can choose a fix that's out of sight.
+                    .onChange(of: state.selectedFix?.id) { _, id in
+                        if let id { withAnimation(.snappy) { scroll.scrollTo(id) } }
+                    }
+            }
             Text("Drag the target to move it · ↑↓ choose · ⌘↩ add · Esc cancel")
                 .futureFont(11).foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
